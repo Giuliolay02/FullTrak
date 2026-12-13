@@ -2,6 +2,53 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.3 — 13 dicembre 2026
+- I pulsanti in fondo alle finestre (Elimina, Annulla, Salva…) restano sempre visibili mentre scorri.
+- "Salva" nella finestra della serie (o di una sotto-serie) salva, mostra "Salvato ✓" e ti lascia dove sei. Per uscire usa Annulla/Chiudi.
+- Finestra della serie più pulita: Sequel, SpinOff, Prequel… compaiono solo se scegli quel tipo sulla serie (o se ne ha già); "Anime visto da/fino a" solo se ci sono stagioni, "Manga letto dal/fino al" solo se ci sono capitoli. Nelle sotto-serie non ci sono i pulsanti Sequel/SpinOff….
+- Nella finestra della serie la zona Anime (stagioni, film) compare solo se è scelto Anime, la zona Manga (capitoli, volumi unici) solo con Manga, Manhwa o Manhua (o se ci sono già dati).
+- Film e volumi unici come le stagioni: nella finestra della serie "+ Film" e "+ Volume unico" ne aggiungono quanti vuoi, ognuno con nome, date, riviste/riletture e "Prendi da" (AniList/MAL) per prendere le date dai tracciamenti. Quelli che avevi diventano "Film 1, Film 2…" e "Volume 1…".
+- "↑ Crescente / ↓ Decrescente" anche nella vista "Per fasce": al contrario parte dall'ultima fascia e ogni fascia è rovesciata (mentre usi "Sposta" resta crescente).
+- Dentro un tracciamento c'è più spazio tra la barra in alto e i pulsanti.
+- Tipi: con la casella "Sotto-serie" un tipo, scelto su una serie, le aggiunge una parte come Sequel e SpinOff. Così puoi aggiungerne altri (es. Prequel) da "Tipi".
+- Ogni tracciamento può avere un aspetto suo: pulsante 🎨 dentro il tracciamento, "Aspetto suo" e scegli stile, chiaro/scuro e colore. Se non lo scegli usa quello dell'app (⚙).
+- Due stili nuovi come in Frugames: 📘 Quaderno (bianco e blu) e ☁️ Nuvola (grigio-azzurro), tutti e due chiari o scuri.
+- Home: niente più righe nello sfondo (stile Classico); la scheda del tracciamento è al centro e mostra le copertine delle prime serie.
+- "Scegli i valori giusti": pulsanti AL/MAL per aprire la serie sui siti e "✎ Modifica la serie" (chiusa la finestra della serie, la scelta riparte).
+- Tracciamenti: siti e FullTrak segnano quanti episodi/capitoli hai visto/letto. Solo quando un sito è al totale (serie completata) conta "Manga letto dal/fino al" e "Anime visto da" (es. Haikyuu: 407 dal 292 = 115).
+- Tracciamenti: barra di avanzamento mentre legge e scrive, e alla fine un riepilogo con gli errori (serie e sito) e cosa è cambiato.
+- Sul PC i siti (AniList, MAL, altri collegamenti) si aprono nel tuo browser predefinito. Riavvia FullTrak per averlo.
+- Tasto destro su un collegamento: menù nello stile dell'app (Apri nel browser, Copia indirizzo).
+- SpinOff: funziona come Sequel (sezione "+ SpinOff" nella finestra della serie, chip "SpinOff" nella riga, filtro "SpinOff").
+- Tracciamenti: se un sito conosce meno capitoli/episodi dell'altro (es. AniList 170, MAL 171) FullTrak va al massimo disponibile e su quel sito resta al suo massimo, senza chiederti niente.
+- Nella finestra "Scegli i valori giusti" ogni voce ha anche "Salta": quel valore resta com'è (in FullTrak e sui siti), così lo sistemi dopo o a mano.
+- Riviste e riletture stanno in riquadri chiusi ("↻ Riviste (N)", "↻ Riletture (N)"): toccali per aprirli. "Prendi da" si apre solo toccando il menù.
+- Nella finestra della serie i collegamenti stanno in un riquadro "Collegamenti (N)", chiuso: toccalo per aprirlo.
+- Account dei tracciamenti (⚙): collega il tuo AniList (PC e telefono) e MyAnimeList (solo nel programma del PC).
+- In ogni stagione e nel manga, "Prendi da" sceglie a quale collegamento corrisponde: episodi/capitoli e date arrivano da lì.
+  Le date si aggiornano da sole se AniList e MAL sono d'accordo; se no, e per episodi/capitoli diversi, scegli tu.
+  Dopo l'aggiornamento la serie si salva da sola. Quello che scegli va anche su AniList e MAL. "↻ Aggiorna dai tracciamenti" nella serie, "↻ Tracciamenti" per tutte.
+- Sequel: nella finestra di una serie, "+ Sequel" aggiunge un sequel con nome, tipo (Anime, Manga…), stagioni, date,
+  capitoli, collegamenti AniList/MAL e note. Nella lista la serie mostra solo "Sequel"; i numeri dei sequel contano nei totali.
+- Di base la lista è senza testate delle fasce (si riaccendono con "▤ Testate fasce").
+- Nuovo pulsante "ℹ Dettagli" per mostrare o nascondere episodi, capitoli, "anime fino a…" e i pulsanti AL/MAL.
+- "☰ Compatta" ora viene prima di "⠿ Sposta".
+- Ogni serie ha un solo pulsante per sito (AL, MAL, altri): se c'è un solo collegamento apre la pagina, se ce ne sono di più
+  (stagioni, anime e manga, sequel) apre una finestra per scegliere. "ℹ Dettagli" spento nasconde anche questi pulsanti.
+- Nella finestra della serie "Film" è su una riga sua.
+- Pulsante "📲 Installa l'app" nella schermata d'inizio del sito.
+- Sul PC c'è FullTrak.exe (come Frugames.exe): l'icona "FullTrak" si può fissare alla barra delle applicazioni.
+- Sul PC "Avvia FullTrak.bat" apre la versione della cartella (come Frugames): le modifiche si provano prima di pubblicarle.
+- Ogni stagione si può rinominare (es. "Shippuden" per Naruto): il campo "Stagione" nella finestra della serie.
+- Nuovi campi "Anime visto da" e "Manga letto fino al capitolo", accanto a "Anime visto fino a" e "Manga letto dal capitolo".
+- Anche la serie che stai spostando si anima: si solleva un po' e scivola al suo posto.
+- Nomi alternativi: un solo campo per serie (e per sequel), chiuso ma apribile ("Nomi alternativi (N)"), uno per riga.
+  Ogni volta che colleghi AniList si aggiungono i nomi nuovi, senza doppioni. Servono per la ricerca.
+- Collegamenti: dalla ricerca AniList puoi scegliere "Collega" (AL e MAL), "Solo AL" o "Solo MAL";
+  oppure incolla l'indirizzo di una pagina (AniList, MyAnimeList o qualsiasi altro sito, es. MangaDex): ogni sito ha il suo pulsante.
+- Statistiche: scegliendo Manga, Manhwa o Manhua si vedono solo capitoli e volumi; scegliendo Anime solo episodi e film.
+- Media dell'ordine di visione: restano fuori solo gli ordini che iniziano con 0, (es. 0,1); prima restavano fuori anche altri.
+
 1.2 — 13 dicembre 2026
 - In fondo alla schermata d'inizio si vedono il numero della versione e "📜 Novità delle versioni".
 - Aspetto (⚙): stili Material, Classico, Windows 7 e Windows 95 (chiari o scuri) e colore a scelta, come in Frugames.
