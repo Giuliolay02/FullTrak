@@ -2,8 +2,9 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const KEY = "fulltrak-dati", KCFG = "fulltrak-github", FILE = "fulltrak.json";
-const TYPE = { A: "Anime", M: "Manga", S: "Sequel" };
+const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
+const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"]];
+const SORTS = { manual: "Preferenza", order: "Cronologico", alpha: "Alfabetico" };
 const DEFAULT_TIERS = [
   ["AMALA", "#ff00ff"], ["A-DO-VO♥", "#ff80ab"], ["ADORO", "#00e000"], ["M'È GARBATO", "#2e9e3e"],
   ["MEH GARBATO", "#06b8b8"], ["POTEVO ANCHE FARE ALTRO EH", "#4f86e0"], ["NON MI HA PRESO", "#ff4040"],
@@ -20,14 +21,30 @@ const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString("it-IT");
 
 function blank() {
   return { app: "fulltrak", v: 1, trackers: [{ id: "animanga", type: "animanga", name: "Anime & Manga",
-    tiers: DEFAULT_TIERS.map(([name, color], i) => ({ id: "t" + i, name, color })), tiersU: 0, items: [], deleted: {} }] };
+    tiers: DEFAULT_TIERS.map(([name, color], i) => ({ id: "t" + i, name, color })), tiersU: 0, items: [], deleted: {} }] }; // tipi e ordinamenti: normalize
+}
+
+/* Completa i dati vecchi o importati; deve dare lo stesso risultato su ogni dispositivo (niente date nuove tranne che per le serie corrette). */
+function normalize(d) {
+  for (const t of d.trackers) {
+    if (!t.types) { t.types = DEFAULT_TYPES.map(([id, name]) => ({ id, name })); t.typesU = 0; }
+    t.tiers.forEach((x, i) => { x.sort ||= i < 2 ? "manual" : "order"; }); // regola del foglio: prime due fasce per preferenza, le altre cronologiche
+    for (const it of t.items) {
+      if (!it.chapters && it.rereads?.length) { it.chapters = sum(it.rereads); it.rereads = []; it.u = Date.now(); } // solo riletture = erano letture
+    }
+  }
+  return d;
 }
 
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
 if (!db?.trackers) db = blank();
+localStorage.setItem(KEY, JSON.stringify(normalize(db)));
 let cfg = null;
 try { cfg = JSON.parse(localStorage.getItem(KCFG)); } catch { cfg = null; }
+let pref = { sort: "tiers", tiers: [], types: [], move: false }; // vista scelta su questo dispositivo
+try { Object.assign(pref, JSON.parse(localStorage.getItem(KVIEW))); } catch { /* resta quella di base */ }
+const savePref = () => localStorage.setItem(KVIEW, JSON.stringify(pref));
 
 let view = { screen: "home" }, q = "";
 const tr = () => db.trackers.find((t) => t.id === view.id);
@@ -39,12 +56,12 @@ function persist() {
 }
 
 /* ---------- Calcoli ---------- */
-function sorted(t) {
-  const ti = Object.fromEntries(t.tiers.map((x, i) => [x.id, i]));
-  const last = t.tiers.length - 1; // una serie con una fascia sparita finisce nell'ultima
-  return [...t.items].sort((a, b) => (ti[a.tier] ?? last) - (ti[b.tier] ?? last) || a.pos - b.pos);
-}
+const byAlpha = (a, b) => a.title.localeCompare(b.title, "it");
+const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || byAlpha(a, b);
+const SORT_FN = { manual: (a, b) => a.pos - b.pos, order: byOrder, alpha: byAlpha };
+// una serie con una fascia sparita finisce nell'ultima
 const tierOf = (t, it) => (t.tiers.some((x) => x.id === it.tier) ? it.tier : t.tiers[t.tiers.length - 1]?.id);
+const typeName = (t, k) => t.types.find((x) => x.id === k)?.name || k;
 function nums(it) {
   return { ep: sum(it.seasons.map((s) => s.eps)), rw: sum(it.seasons.flatMap((s) => s.rw)), rr: sum(it.rereads) };
 }
@@ -99,31 +116,55 @@ function renderTracker() {
       <main class="wrap"><div class="tools">
         <input class="search" id="q" type="search" placeholder="Cerca una serie…" aria-label="Cerca" value="${esc(q)}">
         <button class="tonal" data-act="stats">Statistiche</button><button class="tonal" data-act="tiers">Fasce</button>
-      </div><div id="list"></div></main>
+        <button class="tonal" data-act="types">Tipi</button>
+      </div><div id="filters"></div><div id="list"></div></main>
       <button class="fab" data-act="add">+ Aggiungi</button>`;
   }
   $("#sync").innerHTML = syncHtml();
-  const list = sorted(t), rank = new Map(list.map((it, i) => [it.id, i + 1]));
+  pref.tiers = pref.tiers.filter((id) => t.tiers.some((x) => x.id === id));
+  pref.types = pref.types.filter((id) => t.types.some((x) => x.id === id));
+  const byTiers = pref.sort === "tiers", moving = byTiers && pref.move;
+  $("#filters").innerHTML = `<div class="tools">
+      <div class="seg" role="group" aria-label="Ordina">${Object.entries({ tiers: "Per fasce", order: "Cronologico", alpha: "Alfabetico" }).map(([k, s]) =>
+        `<button class="${pref.sort === k ? "on" : ""}" aria-pressed="${pref.sort === k}" data-act="sort" data-v="${k}">${s}</button>`).join("")}</div>
+      ${byTiers ? `<button class="fchip ${moving ? "on" : ""}" aria-pressed="${moving}" data-act="move">⠿ Sposta</button>` : ""}</div>
+    <div class="fchips">${t.tiers.map((x) => `<button class="fchip ${pref.tiers.includes(x.id) ? "on" : ""}" aria-pressed="${pref.tiers.includes(x.id)}"
+        data-act="f-tier" data-v="${esc(x.id)}" style="--c:${col(x.color)}"><span class="dot"></span>${esc(x.name)}</button>`).join("")}</div>
+    <div class="fchips">${t.types.map((x) => `<button class="fchip ${pref.types.includes(x.id) ? "on" : ""}" aria-pressed="${pref.types.includes(x.id)}"
+        data-act="f-type" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join("")}
+      ${pref.tiers.length || pref.types.length ? `<button class="text small" data-act="f-clear">Togli i filtri</button>` : ""}</div>`;
   const ql = q.trim().toLowerCase();
-  const match = (it) => !ql || it.title.toLowerCase().includes(ql) || it.links.some((l) => (l.name || "").toLowerCase().includes(ql));
-  $("#list").innerHTML = t.tiers.map((x) => {
-    const its = list.filter((i) => tierOf(t, i) === x.id), shown = its.filter(match);
-    if (ql && !shown.length) return "";
+  const show = (it) => (!ql || it.title.toLowerCase().includes(ql) || it.links.some((l) => (l.name || "").toLowerCase().includes(ql)))
+    && (!pref.tiers.length || pref.tiers.includes(tierOf(t, it)))
+    && (!pref.types.length || it.types.some((k) => pref.types.includes(k)));
+  const filtered = ql || pref.tiers.length || pref.types.length;
+  const list = $("#list");
+  list.classList.toggle("moving", moving);
+  if (!byTiers) {
+    const color = Object.fromEntries(t.tiers.map((x) => [x.id, col(x.color)]));
+    const its = t.items.filter(show).sort(SORT_FN[pref.sort]);
+    list.innerHTML = its.length ? `<section class="tier flat"><h2 class="tier-head">${its.length} serie</h2>
+      <ol class="rows">${its.map((it) => rowHtml(t, it, color[tierOf(t, it)])).join("")}</ol></section>` : `<p class="sub">Nessuna serie trovata.</p>`;
+    return;
+  }
+  list.innerHTML = t.tiers.map((x) => {
+    const its = t.items.filter((i) => tierOf(t, i) === x.id), shown = its.filter(show).sort(SORT_FN[x.sort] || SORT_FN.manual);
+    if (filtered && !shown.length) return "";
     return `<section class="tier" data-tier="${esc(x.id)}" style="--c:${col(x.color)}">
-      <h2 class="tier-head"><span class="dot"></span>${esc(x.name)}<small>${its.length}</small></h2>
-      <ol class="rows">${shown.map((it) => rowHtml(it, rank.get(it.id))).join("")}</ol></section>`;
+      <h2 class="tier-head"><span class="dot"></span>${esc(x.name)}<small>${SORTS[x.sort] || ""} · ${its.length}</small></h2>
+      <ol class="rows">${shown.map((it) => rowHtml(t, it)).join("")}</ol></section>`;
   }).join("") || `<p class="sub">Nessuna serie trovata.</p>`;
 }
 
-function rowHtml(it, n) {
+function rowHtml(t, it, color) {
   const c = httpsUrl(it.links.find((l) => l.cover)?.cover);
-  return `<li class="row" data-id="${esc(it.id)}">
+  return `<li class="row" data-id="${esc(it.id)}"${color ? ` style="--c:${color}"` : ""}>
     <span class="handle" title="Trascina per spostare" aria-hidden="true">⠿</span>
-    <span class="rank">${n}</span>
+    <span class="rank" title="Ordine di visione">${it.order ?? "–"}</span>
     ${c ? `<img class="cover" src="${esc(c)}" alt="" loading="lazy">` : `<span class="cover"></span>`}
     <button class="row-main" data-act="edit" data-id="${esc(it.id)}">
       <span class="title">${esc(it.title)}</span>
-      ${it.types.length ? `<span class="chips">${it.types.map((k) => `<b class="chip">${TYPE[k] || esc(k)}</b>`).join("")}</span>` : ""}
+      ${it.types.length ? `<span class="chips">${it.types.map((k) => `<b class="chip">${esc(typeName(t, k))}</b>`).join("")}</span>` : ""}
       <span class="sub">${esc(line(it))}</span>
     </button>
     <span class="links">${linksHtml(it)}</span></li>`;
@@ -157,8 +198,8 @@ function renderEdit() {
         `<option value="${esc(x.id)}" ${x.id === tierOf(t, d) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       <label class="f"><span>Ordine di visione</span><input data-k="order" type="number" step="any" inputmode="decimal" value="${d.order ?? ""}"></label>
     </div>
-    <div class="seg" role="group" aria-label="Tipo">${Object.keys(TYPE).map((k) =>
-      `<button type="button" class="${d.types.includes(k) ? "on" : ""}" aria-pressed="${d.types.includes(k)}" data-act="type" data-v="${k}">${TYPE[k]}</button>`).join("")}</div>
+    <div class="fchips" role="group" aria-label="Tipo">${t.types.map((x) =>
+      `<button type="button" class="fchip ${d.types.includes(x.id) ? "on" : ""}" aria-pressed="${d.types.includes(x.id)}" data-act="type" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>
 
     <h3>Anime</h3>
     ${d.seasons.map((s, i) => `<div class="season">
@@ -240,11 +281,14 @@ let tdraft = null;
 function renderTiers() {
   const t = tr();
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Fasce</h2>
-    <p>Dalla migliore alla peggiore. Una fascia si può togliere solo se è vuota.</p>
+    <p>Dalla migliore alla peggiore. Per ogni fascia scegli l'ordine: <b>Preferenza</b> (lo decidi tu col pulsante "Sposta"),
+      <b>Cronologico</b> (ordine di visione) o <b>Alfabetico</b>. Una fascia si può togliere solo se è vuota.</p>
     ${tdraft.map((x, i) => {
       const n = t.items.filter((it) => tierOf(t, it) === x.id).length;
       return `<div class="tier-edit"><input type="color" value="${col(x.color)}" data-t="${i}.color" aria-label="Colore">
         <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome">
+        <select class="num tier-sort" data-t="${i}.sort" aria-label="Ordine dentro la fascia">${Object.entries(SORTS).map(([k, s]) =>
+          `<option value="${k}" ${x.sort === k ? "selected" : ""}>${s}</option>`).join("")}</select>
         <button type="button" class="x" data-act="tier-up" data-i="${i}" aria-label="Su" ${i ? "" : "disabled"}>↑</button>
         <button type="button" class="x" data-act="tier-down" data-i="${i}" aria-label="Giù" ${i < tdraft.length - 1 ? "" : "disabled"}>↓</button>
         <button type="button" class="x" data-act="tier-del" data-i="${i}" aria-label="Togli" ${n ? `disabled title="Ha ${n} serie"` : ""}>×</button></div>`;
@@ -252,6 +296,20 @@ function renderTiers() {
     <div><button type="button" class="tonal small" data-act="tier-add">+ Nuova fascia</button></div>
     <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
       <button type="button" class="filled" data-act="tiers-save">Salva</button></div></form>`;
+}
+function renderTypes() {
+  const t = tr();
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Tipi</h2>
+    <p>I tipi che puoi segnare su ogni serie e usare nei filtri. Un tipo si può togliere solo se nessuna serie lo usa.</p>
+    ${tdraft.map((x, i) => {
+      const n = t.items.filter((it) => it.types.includes(x.id)).length;
+      return `<div class="tier-edit type-edit"><input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="es. Light novel">
+        <span class="sub">${n} serie</span>
+        <button type="button" class="x" data-act="type-del" data-i="${i}" aria-label="Togli" ${n ? "disabled" : ""}>×</button></div>`;
+    }).join("")}
+    <div><button type="button" class="tonal small" data-act="type-add">+ Nuovo tipo</button></div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
+      <button type="button" class="filled" data-act="types-save">Salva</button></div></form>`;
 }
 dlg.addEventListener("input", (e) => {
   const k = e.target.dataset.t;
@@ -300,7 +358,7 @@ dlg.addEventListener("change", async (e) => {
   try {
     const data = JSON.parse(await e.target.files[0].text());
     if (data?.app !== "fulltrak" || !Array.isArray(data.trackers)) throw new Error("non è un file di FullTrak");
-    db = merge(db, data); persist(); dlg.close(); render();
+    db = merge(db, normalize(data)); persist(); dlg.close(); render();
     ask(`Importato: ${data.trackers.map((t) => `${t.items.length} serie in "${t.name}"`).join(", ")}.`, { cancel: null });
   } catch (err) { ask("Non riesco a importare il file: " + err.message, { cancel: null }); }
 });
@@ -367,7 +425,20 @@ const act = {
   "tier-up"(b) { const i = +b.dataset.i; [tdraft[i - 1], tdraft[i]] = [tdraft[i], tdraft[i - 1]]; renderTiers(); },
   "tier-down"(b) { const i = +b.dataset.i; [tdraft[i + 1], tdraft[i]] = [tdraft[i], tdraft[i + 1]]; renderTiers(); },
   "tier-del"(b) { tdraft.splice(b.dataset.i, 1); renderTiers(); },
-  "tier-add"() { tdraft.push({ id: uid(), name: "NUOVA FASCIA", color: "#938f99" }); renderTiers(); },
+  "tier-add"() { tdraft.push({ id: uid(), name: "NUOVA FASCIA", color: "#938f99", sort: "order" }); renderTiers(); },
+  types() { tdraft = structuredClone(tr().types); renderTypes(); dlg.showModal(); },
+  "type-del"(b) { tdraft.splice(b.dataset.i, 1); renderTypes(); },
+  "type-add"() { tdraft.push({ id: uid(), name: "" }); renderTypes(); dlg.querySelector(".tier-edit:last-of-type input")?.focus(); },
+  "types-save"() {
+    const t = tr();
+    t.types = tdraft.filter((x) => x.name.trim()).map((x) => ({ id: x.id, name: x.name.trim() }));
+    t.typesU = Date.now(); persist(); dlg.close(); render();
+  },
+  sort(b) { pref.sort = b.dataset.v; savePref(); renderTracker(); },
+  move() { pref.move = !pref.move; savePref(); renderTracker(); },
+  "f-tier"(b) { const v = b.dataset.v; pref.tiers = pref.tiers.includes(v) ? pref.tiers.filter((x) => x !== v) : [...pref.tiers, v]; savePref(); renderTracker(); },
+  "f-type"(b) { const v = b.dataset.v; pref.types = pref.types.includes(v) ? pref.types.filter((x) => x !== v) : [...pref.types, v]; savePref(); renderTracker(); },
+  "f-clear"() { pref.tiers = []; pref.types = []; savePref(); renderTracker(); },
   "tiers-save"() { const t = tr(); t.tiers = tdraft; t.tiersU = Date.now(); persist(); dlg.close(); render(); },
   settings() { renderSettings(); dlg.showModal(); },
   "cfg-save"() {
@@ -473,8 +544,8 @@ function merge(a, b) {
     for (const [k, v] of Object.entries(x.deleted || {})) deleted[k] = Math.max(v, deleted[k] || 0);
     const m = new Map();
     for (const it of [...y.items, ...x.items]) { const o = m.get(it.id); if (!o || it.u > o.u) m.set(it.id, it); }
-    const tw = x.tiersU >= y.tiersU ? x : y;
-    return { ...x, tiers: tw.tiers, tiersU: tw.tiersU, deleted,
+    const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
+    return { ...x, tiers: tw.tiers, tiersU: tw.tiersU, types: yw.types, typesU: yw.typesU, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
   }) };
 }
@@ -490,7 +561,7 @@ function sync() {
         let remote = null, sha;
         if (r.ok) { const j = await r.json(); sha = j.sha; remote = JSON.parse(b64dec(j.content)); }
         else if (r.status !== 404) throw new Error(r.status === 401 ? "token non valido" : r.status === 404 ? "repo non trovato" : "GitHub " + r.status);
-        const merged = remote ? merge(db, remote) : db;
+        const merged = remote ? merge(db, normalize(remote)) : db;
         if (JSON.stringify(merged) !== JSON.stringify(db)) { db = merged; localStorage.setItem(KEY, JSON.stringify(db)); render(); }
         if (remote && JSON.stringify(remote) === JSON.stringify(merged)) break;
         const p = await gh("PUT", { message: "FullTrak " + new Date().toISOString().slice(0, 16).replace("T", " "), content: b64enc(JSON.stringify(merged, null, 1)), sha });
