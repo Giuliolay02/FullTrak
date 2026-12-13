@@ -7,6 +7,7 @@
 <title>FullTrak</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   /* Stile Material scuro, stessi toni di Frugames (stile "material") */
   :root {
@@ -26,11 +27,11 @@
   /* Pulsanti: pieno (azione principale), tinto, a contorno, solo testo */
   .filled, .tonal, .pill, .text { border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 600; min-height: 40px; }
   .filled { background: var(--mp); color: var(--mon); }
-  .filled:hover { background: #e0d0ff; }
+  .filled:hover { filter: brightness(1.08); }
   .tonal { background: var(--msec); color: var(--monsec); }
-  .tonal:hover { background: #5b5469; }
+  .tonal:hover { background: color-mix(in srgb, var(--msec) 82%, var(--text)); }
   .pill { background: transparent; box-shadow: inset 0 0 0 1px var(--mout); color: var(--mp); }
-  .pill:hover, .text:hover { background: #d0bcff1f; }
+  .pill:hover, .text:hover { background: color-mix(in srgb, var(--mp) 12%, transparent); }
   .text { background: transparent; color: var(--mp); }
   .danger { color: var(--err); }
   .small { padding: 6px 14px; min-height: 32px; font-size: 13px; }
@@ -55,7 +56,8 @@
   .card:hover { background: var(--m4); }
   .card-name { font-size: 20px; font-weight: 500; }
   .card-sub { color: var(--muted); font-size: 13px; flex: 1; }
-  .dist { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 2px; }
+  .foot { margin-top: 24px; color: var(--muted); font-size: 13px; text-align: center; }
+  .news { white-space: pre-wrap; font: 13px/1.5 inherit; font-family: inherit; margin: 0; color: var(--muted); }
 
   /* Tracker */
   .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -92,12 +94,12 @@
   .sub { font-size: 12px; color: var(--muted); }
   .links { display: flex; gap: 4px; flex-wrap: wrap; }
   .lk { font-size: 11px; font-weight: 700; text-decoration: none; padding: 6px 8px; border-radius: 8px; background: var(--m3); color: var(--mp); white-space: nowrap; }
-  .lk.mal { color: #9fb7ff; }
+  .lk.mal { color: var(--mal, #9fb7ff); }
   .lk:hover { background: var(--m4); }
   .fab { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 6;
     border: 0; border-radius: 16px; background: var(--pc); color: var(--onpc); padding: 0 22px; height: 56px; font-weight: 600; font-size: 15px;
     box-shadow: 0 4px 12px #0007; }
-  .fab:hover { background: #5d4599; }
+  .fab:hover { background: color-mix(in srgb, var(--pc) 88%, var(--onpc)); }
 
   /* Finestre */
   dialog { background: var(--m3); color: var(--text); border: 0; border-radius: 28px; padding: 0; width: min(640px, calc(100% - 24px));
@@ -118,15 +120,30 @@
   .seg button + button { border-left: 1px solid var(--mout); }
   .seg button.on { background: var(--msec); color: var(--monsec); }
   .seg button.on::before { content: "✓ "; }
-  .season { display: flex; align-items: flex-start; gap: 8px; background: var(--m2); border-radius: 16px; padding: 10px; }
-  .sn { font-weight: 700; color: var(--mp); min-width: 30px; padding-top: 32px; }
-  .season .f { width: 92px; flex: none; }
-  .rws { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; padding-top: 24px; }
-  .rws.flat { padding-top: 0; }
-  .rw { display: flex; align-items: center; gap: 2px; background: var(--msec); border-radius: 12px; padding: 2px 2px 2px 10px; }
-  .rw .num { width: 64px; min-height: 34px; padding: 4px 8px; border-color: transparent; }
-  .rw-label { font-size: 12px; color: var(--monsec); }
-  .season > .x { margin-top: 28px; }
+  /* Stagioni e letture: una riga "quanti + iniziato il + finito il", sotto le riviste/riletture */
+  .season { display: flex; flex-direction: column; gap: 8px; background: var(--m2); border-radius: 16px; padding: 10px; }
+  .rwline { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+  .rwline .f { width: 110px; flex: none; }
+  .rwline .f.date { width: 150px; }
+  .rwline > .x { margin-bottom: 6px; }
+  .sn { font-weight: 700; color: var(--mp); min-width: 74px; padding-bottom: 12px; }
+  .rw-label { font-size: 12px; font-weight: 600; color: var(--mp); min-width: 74px; padding-bottom: 14px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sw { width: 36px; height: 36px; border-radius: 999px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px #0004; }
+  .sw.on { border-color: var(--text); }
+  .tier-edit input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--mp); }
+  /* Con una finestra aperta la lista dietro non scorre */
+  html:has(dialog[open]) { overflow: hidden; }
+  /* Vista compatta (senza copertine) e lista senza testate delle fasce */
+  .compact .row { grid-template-columns: 40px 1fr auto; padding: 2px 8px; }
+  .compact.moving .row { grid-template-columns: 28px 40px 1fr auto; }
+  .compact .row-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 6px 0; }
+  .noheads .tier-head { display: none; }
+  .noheads .tier { border-radius: 0; margin: 0; padding: 2px 8px; }
+  .noheads .tier:first-child { border-radius: 24px 24px 0 0; padding-top: 8px; }
+  .noheads .tier:last-child { border-radius: 0 0 24px 24px; padding-bottom: 8px; margin-bottom: 12px; }
+  .noheads .rows { padding: 0; }
+  .noheads .row { box-shadow: inset 4px 0 0 var(--c); border-radius: 4px 16px 16px 4px; }
   .link-row { display: flex; align-items: center; gap: 10px; background: var(--m2); border-radius: 16px; padding: 8px; }
   .link-row > span:not(.links) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .link-row small { color: var(--muted); }
@@ -162,9 +179,96 @@
     .type-edit input[type=text] { flex-basis: auto; }
     .cover { width: 36px; height: 50px; }
     .grid2 { grid-template-columns: 1fr; }
-    .season { flex-wrap: wrap; }
+    .rwline .f, .rwline .f.date { width: calc(50% - 4px); }
+    .rwline .f:first-of-type:not(.date) { width: 100%; }
+    .compact .row { grid-template-columns: 32px 1fr; }
+    .compact .links { grid-column: 2; }
     .sheet { padding: 20px 16px; }
   }
+
+  /* ===== Stili (⚙ → Aspetto), come in Frugames. Tutto passa dalle variabili: il colore scelto le ritinge (applyLook). ===== */
+  /* ▢ Material chiaro */
+  html[data-stile="material"].chiaro {
+    --bg: #fef7ff; --text: #1d1b20; --muted: #49454f; --m1: #f7f2fa; --m2: #f3edf7; --m3: #ece6f0; --m4: #e6e0e9;
+    --mp: #6750a4; --mon: #ffffff; --msec: #e8def8; --monsec: #1d192b; --mout: #79747e; --moutv: #cac4d0;
+    --pc: #eaddff; --onpc: #21005d; --err: #b3261e; --mal: #2e51a2; color-scheme: light;
+  }
+  html.chiaro .row.dragging, html.chiaro dialog, html.chiaro .fab { box-shadow: 0 4px 14px #0003; }
+
+  /* ✨ Classico: viola con sfumature e bagliori */
+  html[data-stile="classico"] {
+    --bg: #160e20; --text: #f3eaff; --muted: #c4b2d9; --m1: #21142f; --m2: #2a1a3c; --m3: #2f1d44; --m4: #3a2554;
+    --mp: #d6b4ff; --mon: #2b0f4d; --msec: #61358b; --monsec: #ffffff; --mout: #7d5e9e; --moutv: #4a3463; --pc: #8a4fd1; --onpc: #ffffff;
+    --glow: color-mix(in srgb, var(--mp) 35%, transparent);
+  }
+  html[data-stile="classico"] body { background: radial-gradient(1100px 600px at 15% -10%, color-mix(in srgb, var(--msec) 55%, transparent), transparent),
+    radial-gradient(900px 500px at 110% 0%, color-mix(in srgb, var(--pc) 30%, transparent), transparent), var(--bg) fixed; }
+  html[data-stile="classico"] .bar { background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px); }
+  html[data-stile="classico"] :is(.card, .tier, dialog, .kpi) { border: 1px solid #ffffff14; box-shadow: 0 10px 30px #0006, 0 0 0 1px var(--glow); }
+  html[data-stile="classico"] .card { background: linear-gradient(160deg, color-mix(in srgb, var(--msec) 45%, var(--m2)), var(--m1)); }
+  html[data-stile="classico"] .card:hover { box-shadow: 0 0 26px var(--glow); }
+  html[data-stile="classico"] :is(.filled, .fab, .seg button.on, .fchip.on) { background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 70%, #fff), var(--pc));
+    color: #fff; box-shadow: 0 0 16px var(--glow); text-shadow: 0 1px 2px #0006; }
+  html[data-stile="classico"] .tier-head { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 35%, var(--m2)), var(--m2)); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 25%, transparent); }
+  html[data-stile="classico"] .card-name, html[data-stile="classico"] .bar h1 { text-shadow: 0 0 12px var(--glow); }
+
+  /* 🪟 Windows 7: vetro azzurro e pulsanti lucidi */
+  html[data-stile="w7"] {
+    --bg: #1e5f9e; --text: #1e1e1e; --muted: #4c5a67; --m1: #eef5fc; --m2: #ffffff; --m3: #eef5fc; --m4: #e5f3fb;
+    --mp: #1d5a96; --mon: #ffffff; --msec: #dbeefc; --monsec: #1e1e1e; --mout: #8fb3d6; --moutv: #8fb3d6; --pc: #2b78c5; --onpc: #ffffff;
+    --err: #b3261e; --mal: #2e51a2; --btn: linear-gradient(180deg, #f2f2f2 0%, #ebebeb 45%, #dddddd 50%, #cfcfcf 100%); --btnline: #707070;
+    color-scheme: light; font-family: "Segoe UI", Tahoma, sans-serif;
+  }
+  html[data-stile="w7"]:not(.chiaro) {
+    --bg: #0c2440; --text: #e4ecf4; --muted: #a9b8c8; --m1: #13233a; --m2: #17283d; --m3: #13233a; --m4: #1c3550;
+    --mp: #8cc4f5; --mon: #0c2440; --msec: #2a4564; --monsec: #e4ecf4; --mout: #2f5478; --moutv: #2f5478; --err: #f2b8b5; --mal: #9fb7ff;
+    --btn: linear-gradient(180deg, #3a4f68, #2b3d53 50%, #22324a); --btnline: #536b86; color-scheme: dark;
+  }
+  html[data-stile="w7"] body { background: linear-gradient(160deg, color-mix(in srgb, var(--bg) 70%, #fff) 0%, var(--bg) 45%, color-mix(in srgb, var(--bg) 70%, #000) 100%) fixed; }
+  html[data-stile="w7"] .bar { background: transparent; }
+  html[data-stile="w7"] :is(.bar h1, .foot, .foot .text, .home > .sub) { color: #fff; text-shadow: 0 1px 3px #0008; }
+  html[data-stile="w7"] :is(.card, .tier, .kpi, .season, .link-row) { border: 1px solid var(--mout); border-radius: 5px; box-shadow: 0 1px 2px #0b2a4a33; }
+  html[data-stile="w7"] .card { background: linear-gradient(180deg, #ffffffee, #ffffff00 40%), var(--m2); }
+  html[data-stile="w7"]:not(.chiaro) .card { background: var(--m2); }
+  html[data-stile="w7"] dialog { border-radius: 7px; border: 1px solid #ffffffb0; outline: 1px solid var(--mout); background: linear-gradient(180deg, #ffffff99, #ffffff00 70px), var(--m3); }
+  html[data-stile="w7"]:not(.chiaro) dialog { background: linear-gradient(180deg, #ffffff1f, #ffffff00 70px), var(--m3); border-color: #ffffff30; }
+  html[data-stile="w7"] :is(.tier-head, .row, .chip, .lk) { border-radius: 3px; }
+  html[data-stile="w7"] :is(.tonal, .pill, .fchip, .seg button, .text, .sync, .x) { background: var(--btn); color: var(--text); border: 1px solid var(--btnline); border-radius: 3px;
+    box-shadow: inset 0 0 0 1px #ffffff55; }
+  html[data-stile="w7"] .seg { border-color: var(--btnline); border-radius: 3px; }
+  html[data-stile="w7"] .seg button { border: 0; }
+  html[data-stile="w7"] :is(.tonal, .pill, .fchip, .seg button, .text, .x):hover { background: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 45%, #bee6fd 50%, #a7d9f5 100%); border-color: #3c7fb1; color: #1e1e1e; }
+  html[data-stile="w7"] :is(.filled, .fab, .seg button.on, .fchip.on) { background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 55%, #fff) 0%, var(--pc) 50%, color-mix(in srgb, var(--pc) 80%, #000) 100%);
+    color: #fff; border: 1px solid color-mix(in srgb, var(--pc) 70%, #000); border-radius: 3px; }
+  html[data-stile="w7"] :is(.f input, .f select, .f textarea, .num, .search) { background: var(--m2); border: 1px solid #abadb3; border-top-color: #707070; border-radius: 2px; }
+
+  /* 💾 Windows 95: grigio, rilievi squadrati, barra blu sulle finestre */
+  html[data-stile="w95"] {
+    --bg: #008080; --text: #000000; --muted: #3a3a3a; --m1: #c0c0c0; --m2: #c0c0c0; --m3: #c0c0c0; --m4: #d4d0c8;
+    --mp: #000080; --mon: #ffffff; --msec: #c0c0c0; --monsec: #000000; --mout: #808080; --moutv: #808080; --pc: #c0c0c0; --onpc: #000000;
+    --err: #a00000; --mal: #000080; --field: #ffffff;
+    --up: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+    --down: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080;
+    color-scheme: light; font-family: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Arial, sans-serif;
+  }
+  html[data-stile="w95"]:not(.chiaro) {
+    --bg: #002b2b; --text: #e8e8e8; --muted: #b8b8b8; --m1: #3a3a3a; --m2: #3a3a3a; --m3: #333333; --m4: #4a4a4a;
+    --mp: #a9bcff; --mon: #000000; --msec: #3a3a3a; --monsec: #e8e8e8; --mout: #5a5a5a; --moutv: #5a5a5a; --pc: #3a3a3a; --onpc: #e8e8e8;
+    --err: #ff9a9a; --mal: #a9bcff; --field: #1e1e1e; color-scheme: dark;
+    --up: inset -1px -1px #000, inset 1px 1px #777, inset -2px -2px #222, inset 2px 2px #555;
+    --down: inset -1px -1px #777, inset 1px 1px #000, inset -2px -2px #555, inset 2px 2px #222;
+  }
+  html[data-stile="w95"] * { border-radius: 0 !important; }
+  html[data-stile="w95"] .bar { background: var(--bg); }
+  html[data-stile="w95"] :is(.bar h1, .foot, .foot .text, .home > .sub) { color: #fff; }
+  html[data-stile="w95"] :is(.card, .tier, .kpi, .season, .link-row, .fab) { box-shadow: var(--up); border: 0; }
+  html[data-stile="w95"] dialog { box-shadow: var(--up); border-top: 22px solid var(--mp); }
+  html[data-stile="w95"] :is(.tonal, .pill, .fchip, .seg button, .text, .sync, .x, .filled) { background: var(--m2); color: var(--text); border: 0; box-shadow: var(--up); font-weight: 700; }
+  html[data-stile="w95"] :is(.tonal, .pill, .fchip, .seg button, .text, .x, .filled, .fab, .card):active { box-shadow: var(--down); }
+  html[data-stile="w95"] :is(.filled, .seg button.on, .fchip.on) { background: var(--mp); color: var(--mon); }
+  html[data-stile="w95"] .seg { border: 0; }
+  html[data-stile="w95"] :is(.f input, .f select, .f textarea, .num, .search) { background: var(--field); border: 0; box-shadow: var(--down); color: var(--text); }
+  html[data-stile="w95"] .row:hover { background: var(--m4); }
 </style>
 </head>
 <body>

@@ -2,9 +2,11 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
+const FT_VERSION = "1.2"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"]];
-const SORTS = { manual: "Preferenza", order: "Cronologico", alpha: "Alfabetico" };
+// Ordini dentro una fascia (tier.sort); "…d" = decrescente.
+const SORTS = { manual: "Preferenza", order: "Cronologico ↑", orderd: "Cronologico ↓", alpha: "Alfabetico A→Z", alphad: "Alfabetico Z→A" };
 const DEFAULT_TIERS = [
   ["AMALA", "#ff00ff"], ["A-DO-VO♥", "#ff80ab"], ["ADORO", "#00e000"], ["M'È GARBATO", "#2e9e3e"],
   ["MEH GARBATO", "#06b8b8"], ["POTEVO ANCHE FARE ALTRO EH", "#4f86e0"], ["NON MI HA PRESO", "#ff4040"],
@@ -42,9 +44,52 @@ if (!db?.trackers) db = blank();
 localStorage.setItem(KEY, JSON.stringify(normalize(db)));
 let cfg = null;
 try { cfg = JSON.parse(localStorage.getItem(KCFG)); } catch { cfg = null; }
-let pref = { sort: "tiers", tiers: [], types: [], move: false }; // vista scelta su questo dispositivo
+// Vista scelta su questo dispositivo: sort = tiers | order | alpha (desc = al contrario), heads = testate delle fasce, compact = senza immagini.
+let pref = { sort: "tiers", desc: false, heads: true, compact: false, tiers: [], types: [], move: false };
 try { Object.assign(pref, JSON.parse(localStorage.getItem(KVIEW))); } catch { /* resta quella di base */ }
 const savePref = () => localStorage.setItem(KVIEW, JSON.stringify(pref));
+
+/* ---------- Aspetto (come "🎨 Stile e colori" di Frugames): db.look = {stile, scuro, colore, u}, uguale su tutti i dispositivi ---------- */
+const LOOK_STILI = [["material", "▢ Material"], ["classico", "✨ Classico"], ["w7", "🪟 Windows 7"], ["w95", "💾 Windows 95"]];
+const LOOK_DUE = ["material", "w7", "w95"]; // stili con chiaro e scuro
+const LOOK_SWATCHES = [["", "Originale"], ["#2a5fb0", "Blu"], ["#1f8fa8", "Azzurro"], ["#1f8a55", "Verde"], ["#a8323a", "Rosso"],
+  ["#b8611f", "Arancione"], ["#a8327a", "Rosa"], ["#5a5f6b", "Grigio"]];
+const LOOK_VARS = ["--bg", "--m1", "--m2", "--m3", "--m4", "--mp", "--mon", "--msec", "--monsec", "--mout", "--moutv", "--pc", "--onpc", "--muted", "--text"];
+const lookOf = () => ({ stile: "material", scuro: true, colore: "", ...(db.look || {}) });
+function hsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return [0, 0, l];
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function rgb(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [r, g, b].map((v) => Math.round((v + m) * 255));
+}
+const lum = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+// Il colore scelto dà la tinta a tutti i colori non grigi dello stile; ognuno tiene la sua luminanza, così le scritte restano leggibili.
+function tint(hex, h, s) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), [, os] = hsl(...c);
+  if (os < 0.08) return hex;
+  const ns = s < 0.08 ? 0.06 : os, want = lum(c);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (lum(rgb(h, ns, mid)) < want) lo = mid; else hi = mid; }
+  return "#" + rgb(h, ns, (lo + hi) / 2).map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+function applyLook() {
+  const L = lookOf(), root = document.documentElement;
+  root.dataset.stile = LOOK_STILI.some(([v]) => v === L.stile) ? L.stile : "material";
+  root.classList.toggle("chiaro", LOOK_DUE.includes(L.stile) && !L.scuro);
+  for (const v of LOOK_VARS) root.style.removeProperty(v);
+  const cs = getComputedStyle(root);
+  if (/^#[0-9a-f]{6}$/i.test(L.colore)) {
+    const [h, s] = hsl(...[1, 3, 5].map((i) => parseInt(L.colore.slice(i, i + 2), 16)));
+    for (const v of LOOK_VARS) { const x = cs.getPropertyValue(v).trim(); if (/^#[0-9a-f]{6}$/i.test(x)) root.style.setProperty(v, tint(x, h, s)); }
+  }
+  $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--bg").trim();
+}
 
 let view = { screen: "home" }, q = "";
 const tr = () => db.trackers.find((t) => t.id === view.id);
@@ -58,7 +103,7 @@ function persist() {
 /* ---------- Calcoli ---------- */
 const byAlpha = (a, b) => a.title.localeCompare(b.title, "it");
 const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || byAlpha(a, b);
-const SORT_FN = { manual: (a, b) => a.pos - b.pos, order: byOrder, alpha: byAlpha };
+const SORT_FN = { manual: (a, b) => a.pos - b.pos, order: byOrder, orderd: (a, b) => byOrder(b, a), alpha: byAlpha, alphad: (a, b) => byAlpha(b, a) };
 // una serie con una fascia sparita finisce nell'ultima
 const tierOf = (t, it) => (t.tiers.some((x) => x.id === it.tier) ? it.tier : t.tiers[t.tiers.length - 1]?.id);
 const typeName = (t, k) => t.types.find((x) => x.id === k)?.name || k;
@@ -97,15 +142,12 @@ function render() {
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
-    <main class="wrap"><div class="home">${db.trackers.map((t) => `
+    <main class="wrap"><div class="home">${db.trackers.filter((t) => t.home !== false).map((t) => `
       <button class="card" data-act="open" data-id="${esc(t.id)}">
         <span class="card-name">${esc(t.name)}</span>
         <span class="card-sub">${t.items.length} serie</span>
-        <span class="dist">${t.tiers.map((x) => {
-          const n = t.items.filter((i) => tierOf(t, i) === x.id).length;
-          return n ? `<i style="flex:${n};background:${col(x.color)}"></i>` : "";
-        }).join("")}</span>
-      </button>`).join("")}</div></main>`;
+      </button>`).join("") || `<p class="sub">Nessun tracciamento in home: sceglili da ⚙.</p>`}</div>
+      <footer class="foot">FullTrak versione ${FT_VERSION} · <button class="text small" data-act="news">📜 Novità delle versioni</button></footer></main>`;
 }
 
 function renderTracker() {
@@ -124,32 +166,38 @@ function renderTracker() {
   pref.tiers = pref.tiers.filter((id) => t.tiers.some((x) => x.id === id));
   pref.types = pref.types.filter((id) => t.types.some((x) => x.id === id));
   const byTiers = pref.sort === "tiers", moving = byTiers && pref.move;
+  const tog = (k, on, label) => `<button class="fchip ${on ? "on" : ""}" aria-pressed="${on}" data-act="${k}">${label}</button>`;
   $("#filters").innerHTML = `<div class="tools">
       <div class="seg" role="group" aria-label="Ordina">${Object.entries({ tiers: "Per fasce", order: "Cronologico", alpha: "Alfabetico" }).map(([k, s]) =>
         `<button class="${pref.sort === k ? "on" : ""}" aria-pressed="${pref.sort === k}" data-act="sort" data-v="${k}">${s}</button>`).join("")}</div>
-      ${byTiers ? `<button class="fchip ${moving ? "on" : ""}" aria-pressed="${moving}" data-act="move">⠿ Sposta</button>` : ""}</div>
+      ${byTiers ? "" : `<button class="fchip" data-act="desc" aria-label="${pref.desc ? "Decrescente" : "Crescente"}">${pref.desc ? "↓ Decrescente" : "↑ Crescente"}</button>`}
+      ${byTiers ? tog("heads", pref.heads, "▤ Testate fasce") + tog("move", moving, "⠿ Sposta") : ""}
+      ${tog("compact", pref.compact, "☰ Compatta")}</div>
     <div class="fchips">${t.tiers.map((x) => `<button class="fchip ${pref.tiers.includes(x.id) ? "on" : ""}" aria-pressed="${pref.tiers.includes(x.id)}"
         data-act="f-tier" data-v="${esc(x.id)}" style="--c:${col(x.color)}"><span class="dot"></span>${esc(x.name)}</button>`).join("")}</div>
     <div class="fchips">${t.types.map((x) => `<button class="fchip ${pref.types.includes(x.id) ? "on" : ""}" aria-pressed="${pref.types.includes(x.id)}"
         data-act="f-type" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join("")}
       ${pref.tiers.length || pref.types.length ? `<button class="text small" data-act="f-clear">Togli i filtri</button>` : ""}</div>`;
   const ql = q.trim().toLowerCase();
-  const show = (it) => (!ql || it.title.toLowerCase().includes(ql) || it.links.some((l) => (l.name || "").toLowerCase().includes(ql)))
+  const show = (it) => (!ql || it.title.toLowerCase().includes(ql)
+      || it.links.some((l) => [l.name, ...(l.alt || [])].some((n) => (n || "").toLowerCase().includes(ql))))
     && (!pref.tiers.length || pref.tiers.includes(tierOf(t, it)))
     && (!pref.types.length || it.types.some((k) => pref.types.includes(k)));
   const filtered = ql || pref.tiers.length || pref.types.length;
   const list = $("#list");
   list.classList.toggle("moving", moving);
+  list.classList.toggle("compact", pref.compact);
+  list.classList.toggle("noheads", byTiers && !pref.heads);
   if (!byTiers) {
     const color = Object.fromEntries(t.tiers.map((x) => [x.id, col(x.color)]));
-    const its = t.items.filter(show).sort(SORT_FN[pref.sort]);
+    const its = t.items.filter(show).sort(SORT_FN[pref.sort + (pref.desc ? "d" : "")]);
     list.innerHTML = its.length ? `<section class="tier flat"><h2 class="tier-head">${its.length} serie</h2>
       <ol class="rows">${its.map((it) => rowHtml(t, it, color[tierOf(t, it)])).join("")}</ol></section>` : `<p class="sub">Nessuna serie trovata.</p>`;
     return;
   }
   list.innerHTML = t.tiers.map((x) => {
     const its = t.items.filter((i) => tierOf(t, i) === x.id), shown = its.filter(show).sort(SORT_FN[x.sort] || SORT_FN.manual);
-    if (filtered && !shown.length) return "";
+    if ((filtered || !pref.heads) && !shown.length) return "";
     return `<section class="tier" data-tier="${esc(x.id)}" style="--c:${col(x.color)}">
       <h2 class="tier-head"><span class="dot"></span>${esc(x.name)}<small>${SORTS[x.sort] || ""} · ${its.length}</small></h2>
       <ol class="rows">${shown.map((it) => rowHtml(t, it)).join("")}</ol></section>`;
@@ -161,7 +209,7 @@ function rowHtml(t, it, color) {
   return `<li class="row" data-id="${esc(it.id)}"${color ? ` style="--c:${color}"` : ""}>
     <span class="handle" title="Trascina per spostare" aria-hidden="true">⠿</span>
     <span class="rank" title="Ordine di visione">${it.order ?? "–"}</span>
-    ${c ? `<img class="cover" src="${esc(c)}" alt="" loading="lazy">` : `<span class="cover"></span>`}
+    ${pref.compact ? "" : c ? `<img class="cover" src="${esc(c)}" alt="" loading="lazy">` : `<span class="cover"></span>`}
     <button class="row-main" data-act="edit" data-id="${esc(it.id)}">
       <span class="title">${esc(it.title)}</span>
       ${it.types.length ? `<span class="chips">${it.types.map((k) => `<b class="chip">${esc(typeName(t, k))}</b>`).join("")}</span>` : ""}
@@ -187,9 +235,12 @@ function openEdit(id) {
 
 function renderEdit() {
   const t = tr(), d = draft, top = dlg.scrollTop;
-  const rwChip = (k, v, del, i, j) => `<span class="rw"><span class="rw-label">↻</span>
-    <input class="num" type="number" min="0" inputmode="numeric" data-k="${k}" value="${v || ""}" aria-label="Quante volte / quanti">
-    <button type="button" class="x" data-act="${del}" data-i="${i}" data-j="${j}" aria-label="Togli">×</button></span>`;
+  // Date "dal / al" (AAAA-MM-GG) di una stagione, di una rivista o di una lettura: k = percorso dentro la serie.
+  const dates = (k, d) => `<label class="f date"><span>Iniziato il</span><input type="date" data-k="${k}.0" value="${esc(d?.[0] || "")}"></label>
+    <label class="f date"><span>Finito il</span><input type="date" data-k="${k}.1" value="${esc(d?.[1] || "")}"></label>`;
+  const rwLine = (label, k, v, dk, d, del, i, j) => `<div class="rwline"><span class="rw-label">↻ ${label}</span>
+    <label class="f"><span>Quanti</span><input type="number" min="0" inputmode="numeric" data-k="${k}" value="${v || ""}"></label>${dates(dk, d)}
+    <button type="button" class="x" data-act="${del}" data-i="${i}" data-j="${j}" aria-label="Togli">×</button></div>`;
   dlg.innerHTML = `<form class="sheet" method="dialog">
     <h2>${isNew ? "Nuova serie" : "Modifica serie"}</h2>
     <label class="f"><span>Titolo</span><input data-k="title" value="${esc(d.title)}" autocomplete="off"></label>
@@ -203,11 +254,12 @@ function renderEdit() {
 
     <h3>Anime</h3>
     ${d.seasons.map((s, i) => `<div class="season">
-      <span class="sn">S${i + 1}</span>
-      <label class="f"><span>Episodi visti</span><input type="number" min="0" inputmode="numeric" data-k="s.${i}.eps" value="${s.eps || ""}"></label>
-      <div class="rws">${s.rw.map((r, j) => rwChip(`s.${i}.rw.${j}`, r, "rw-del", i, j)).join("")}
-        <button type="button" class="pill small" data-act="rw-add" data-i="${i}">+ Rivista</button></div>
-      <button type="button" class="x" data-act="season-del" data-i="${i}" aria-label="Togli la stagione ${i + 1}">×</button>
+      <div class="rwline"><span class="sn">S${i + 1}</span>
+        <label class="f"><span>Episodi visti</span><input type="number" min="0" inputmode="numeric" data-k="seasons.${i}.eps" value="${s.eps || ""}"></label>
+        ${dates(`seasons.${i}.d`, s.d)}
+        <button type="button" class="x" data-act="season-del" data-i="${i}" aria-label="Togli la stagione ${i + 1}">×</button></div>
+      ${s.rw.map((r, j) => rwLine("Rivista", `seasons.${i}.rw.${j}`, r, `seasons.${i}.rwd.${j}`, s.rwd?.[j], "rw-del", i, j)).join("")}
+      <div><button type="button" class="pill small" data-act="rw-add" data-i="${i}">+ Rivista</button></div>
     </div>`).join("")}
     <div><button type="button" class="tonal small" data-act="season-add">+ Stagione</button></div>
     <div class="grid2">
@@ -216,12 +268,13 @@ function renderEdit() {
     </div>
 
     <h3>Manga</h3>
-    <div class="grid2">
-      <label class="f"><span>Capitoli letti</span><input type="number" min="0" inputmode="numeric" data-k="chapters" value="${d.chapters || ""}"></label>
-      <label class="f"><span>Manga letto dal capitolo</span><input data-k="mangaFrom" value="${esc(d.mangaFrom)}" placeholder="es. 292"></label>
+    <div class="season">
+      <div class="rwline"><label class="f"><span>Capitoli letti</span><input type="number" min="0" inputmode="numeric" data-k="chapters" value="${d.chapters || ""}"></label>
+        ${dates("readD", d.readD)}</div>
+      ${d.rereads.map((r, j) => rwLine("Rilettura", `rereads.${j}`, r, `rereadsD.${j}`, d.rereadsD?.[j], "rr-del", 0, j)).join("")}
+      <div><button type="button" class="pill small" data-act="rr-add">+ Rilettura</button></div>
     </div>
-    <div class="rws flat"><span class="sub">Riletture (capitoli):</span>${d.rereads.map((r, j) => rwChip(`rr.${j}`, r, "rr-del", 0, j)).join("")}
-      <button type="button" class="pill small" data-act="rr-add">+ Rilettura</button></div>
+    <label class="f"><span>Manga letto dal capitolo</span><input data-k="mangaFrom" value="${esc(d.mangaFrom)}" placeholder="es. 292"></label>
     <label class="f"><span>Volumi unici</span><input type="number" min="0" inputmode="numeric" data-k="volumes" value="${d.volumes || ""}"></label>
 
     <h3>MyAnimeList e AniList</h3>
@@ -246,24 +299,50 @@ function renderEdit() {
   dlg.scrollTop = top;
 }
 
-function setK(k, v) {
-  const p = k.split(".");
-  if (["title", "note", "animeUntil", "mangaFrom", "tier"].includes(p[0])) draft[p[0]] = v;
-  else if (p[0] === "order") draft.order = v === "" ? null : +v;
-  else {
-    const n = Math.max(0, +v || 0);
-    if (p[0] === "s") { if (p[2] === "eps") draft.seasons[p[1]].eps = n; else draft.seasons[p[1]].rw[p[3]] = n; }
-    else if (p[0] === "rr") draft.rereads[p[1]] = n;
-    else draft[p[0]] = n;
-  }
+// data-k = percorso dentro la serie (es. "seasons.0.rwd.1.0"); gli elenchi mancanti si creano.
+function setK(k, el) {
+  const p = k.split("."), last = p.pop();
+  let o = draft;
+  p.forEach((key, i) => { o[key] ??= /^\d+$/.test(p[i + 1] ?? last) ? [] : {}; o = o[key]; });
+  const v = el.value;
+  o[last] = k === "order" ? (v === "" ? null : +v) : el.type === "number" ? Math.max(0, +v || 0) : v;
 }
-dlg.addEventListener("input", (e) => { const k = e.target.dataset.k; if (k && draft) setK(k, e.target.value); });
+dlg.addEventListener("input", (e) => { const k = e.target.dataset.k; if (k && draft) setK(k, e.target); });
 dlg.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "alq") { e.preventDefault(); act["al-search"](); }
   else if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
 });
 
-const ANILIST_Q = `query($s:String){Page(perPage:15){media(search:$s,sort:SEARCH_MATCH){id idMal type format startDate{year} title{romaji english} coverImage{medium}}}}`;
+const AL_FIELDS = "id idMal type format startDate{year} title{romaji english native} synonyms coverImage{medium}";
+const ANILIST_Q = `query($s:String){Page(perPage:15){media(search:$s,sort:SEARCH_MATCH){${AL_FIELDS}}}}`;
+// Nomi alternativi (inglese, giapponese, sinonimi: sono anche quelli di MyAnimeList) salvati per la ricerca.
+const altNames = (m) => [...new Set([m.title?.english, m.title?.native, ...(m.synonyms || [])].filter((n) => n && n !== m.title?.romaji))];
+async function anilist(query, variables) {
+  const r = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j?.errors?.[0]?.message || "errore " + r.status);
+  return j.data.Page.media;
+}
+/* Collegamenti fatti prima della 1.2 senza nomi alternativi: si completano una volta, 50 alla volta. */
+let altFilling = false;
+async function fillAltNames(t) {
+  if (altFilling) return;
+  altFilling = true;
+  try {
+    const miss = t.items.flatMap((it) => it.links.filter((l) => !l.alt).map((l) => l.al));
+    for (let i = 0; i < miss.length; i += 50) {
+      const got = new Map((await anilist(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids){${AL_FIELDS}}}}`, { ids: miss.slice(i, i + 50) })).map((m) => [m.id, m]));
+      for (const it of t.items) {
+        let changed = false;
+        for (const l of it.links) if (!l.alt && got.has(l.al)) { l.alt = altNames(got.get(l.al)); changed = true; }
+        if (changed) it.u = Date.now();
+      }
+      persist();
+    }
+  } catch (err) { console.warn("Nomi alternativi non scaricati:", err); }
+  altFilling = false;
+}
 
 function saveDraft() {
   const t = tr(), d = draft;
@@ -316,27 +395,44 @@ dlg.addEventListener("input", (e) => {
   if (k && tdraft) { const [i, f] = k.split("."); tdraft[i][f] = e.target.value; }
 });
 
+let statType = ""; // "" = tutti i tipi
 function renderStats() {
-  const t = tr(), all = t.items.map(nums);
+  const t = tr(), items = statType ? t.items.filter((i) => i.types.includes(statType)) : t.items, all = items.map(nums);
   const rows = t.tiers.map((x) => {
-    const its = t.items.filter((i) => tierOf(t, i) === x.id);
+    const its = items.filter((i) => tierOf(t, i) === x.id);
     const ord = its.map((i) => +i.order).filter((o) => o >= 1); // come nel foglio: conta solo gli ordini da 1 in su
     return `<tr><td><span class="dot" style="background:${col(x.color)}"></span>${esc(x.name)}</td><td class="n">${its.length}</td>
       <td class="n">${ord.length ? fmt(sum(ord) / ord.length) : "–"}</td></tr>`;
   }).join("");
   const kpi = (n, s) => `<div class="kpi"><b>${n.toLocaleString("it-IT")}</b><span>${s}</span></div>`;
+  const pick = [["", "Tutti"], ...t.types.map((x) => [x.id, x.name])];
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Statistiche</h2>
-    <div class="kpis">${kpi(t.items.length, "serie")}
+    <div class="fchips" role="group" aria-label="Tipo">${pick.map(([id, n]) => `<button type="button" class="fchip ${statType === id ? "on" : ""}"
+      aria-pressed="${statType === id}" data-act="stats-type" data-v="${esc(id)}">${esc(n)}</button>`).join("")}</div>
+    <div class="kpis">${kpi(items.length, "serie")}
       ${kpi(sum(all.map((a) => a.ep + a.rw)), `episodi (di cui ${sum(all.map((a) => a.rw)).toLocaleString("it-IT")} rivisti)`)}
-      ${kpi(sum(t.items.map((i) => i.films)), "film")}
-      ${kpi(sum(t.items.map((i) => i.chapters)) + sum(all.map((a) => a.rr)), `capitoli (di cui ${sum(all.map((a) => a.rr)).toLocaleString("it-IT")} riletti)`)}
-      ${kpi(sum(t.items.map((i) => i.volumes)), "volumi unici")}</div>
+      ${kpi(sum(items.map((i) => i.films)), "film")}
+      ${kpi(sum(items.map((i) => i.chapters)) + sum(all.map((a) => a.rr)), `capitoli (di cui ${sum(all.map((a) => a.rr)).toLocaleString("it-IT")} riletti)`)}
+      ${kpi(sum(items.map((i) => i.volumes)), "volumi unici")}</div>
     <table><thead><tr><th>Fascia</th><th class="n">Serie</th><th class="n">Media ordine di visione</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
 }
 
 function renderSettings() {
+  const L = lookOf(), two = LOOK_DUE.includes(L.stile);
+  const segBtn = (k, v, label, on) => `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" data-act="look" data-k="${k}" data-v="${v}">${label}</button>`;
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Impostazioni</h2>
+    <h3>Aspetto</h3>
+    <div class="fchips" role="group" aria-label="Stile">${LOOK_STILI.map(([v, s]) => `<button type="button" class="fchip ${L.stile === v ? "on" : ""}"
+      aria-pressed="${L.stile === v}" data-act="look" data-k="stile" data-v="${v}">${s}</button>`).join("")}</div>
+    ${two ? `<div class="seg" role="group" aria-label="Chiaro o scuro">${segBtn("scuro", "", "☀️ Chiaro", !L.scuro)}${segBtn("scuro", "1", "🌙 Scuro", L.scuro)}</div>` : ""}
+    <div class="swatches">${LOOK_SWATCHES.map(([c, n]) => `<button type="button" class="sw ${L.colore === c ? "on" : ""}" data-act="look" data-k="colore" data-v="${c}"
+        style="background:${c || "conic-gradient(#d0bcff, #8fb3d6, #008080, #d0bcff)"}" title="${n}" aria-label="${n}"></button>`).join("")}
+      <label class="pill small" style="display:inline-flex;align-items:center;gap:6px">Altro… <input type="color" id="look-color" value="${L.colore || "#7e57c2"}"></label></div>
+    <p>Lo stile e il colore valgono su tutti i tuoi dispositivi (arrivano con la sincronizzazione).</p>
+    <h3>Tracciamenti in home</h3>
+    ${db.trackers.map((t) => `<label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
+      <span>${esc(t.name)}</span></label>`).join("")}
     <h3>Sincronizzazione con GitHub</h3>
     <p>I dati vanno nel file <b>${FILE}</b> di un tuo repo GitHub <b>privato</b>, così PC e telefono vedono le stesse cose.
       Serve un token "fine-grained" (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens)
@@ -353,12 +449,19 @@ function renderSettings() {
       <span class="grow"></span><button type="button" class="text" data-act="close">Chiudi</button></div></form>`;
 }
 
+let lookTimer = 0;
+dlg.addEventListener("input", (e) => {
+  if (e.target.id !== "look-color") return;
+  db.look = { ...lookOf(), colore: e.target.value, u: Date.now() };
+  applyLook();
+  clearTimeout(lookTimer); lookTimer = setTimeout(persist, 400); // mentre si trascina nel selettore, si salva alla fine
+});
 dlg.addEventListener("change", async (e) => {
   if (e.target.id !== "imp" || !e.target.files[0]) return;
   try {
     const data = JSON.parse(await e.target.files[0].text());
     if (data?.app !== "fulltrak" || !Array.isArray(data.trackers)) throw new Error("non è un file di FullTrak");
-    db = merge(db, normalize(data)); persist(); dlg.close(); render();
+    db = merge(db, normalize(data)); persist(); dlg.close(); applyLook(); render();
     ask(`Importato: ${data.trackers.map((t) => `${t.items.length} serie in "${t.name}"`).join(", ")}.`, { cancel: null });
   } catch (err) { ask("Non riesco a importare il file: " + err.message, { cancel: null }); }
 });
@@ -376,7 +479,7 @@ function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
 /* ---------- Azioni (pulsanti con data-act) ---------- */
 const act = {
   home() { view = { screen: "home" }; q = ""; render(); scrollTo(0, 0); },
-  open(b) { view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = ""; render(); scrollTo(0, 0); },
+  open(b) { view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = ""; render(); scrollTo(0, 0); fillAltNames(tr()); },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
   close() { dlg.close(); },
@@ -388,27 +491,23 @@ const act = {
     draft.seasons.splice(b.dataset.i, 1); renderEdit();
   },
   "rw-add"(b) { const s = draft.seasons[b.dataset.i]; s.rw.push(s.eps || 0); renderEdit(); },
-  "rw-del"(b) { draft.seasons[b.dataset.i].rw.splice(b.dataset.j, 1); renderEdit(); },
+  "rw-del"(b) { const s = draft.seasons[b.dataset.i]; s.rw.splice(b.dataset.j, 1); s.rwd?.splice(b.dataset.j, 1); renderEdit(); },
   "rr-add"() { draft.rereads.push(draft.chapters || 0); renderEdit(); },
-  "rr-del"(b) { draft.rereads.splice(b.dataset.j, 1); renderEdit(); },
+  "rr-del"(b) { draft.rereads.splice(b.dataset.j, 1); draft.rereadsD?.splice(b.dataset.j, 1); renderEdit(); },
   "link-del"(b) { draft.links.splice(b.dataset.j, 1); renderEdit(); },
   async "al-search"() {
     const s = $("#alq").value.trim();
     if (!s) return;
     alMsg = "Cerco…"; alResults = []; renderEdit();
     try {
-      const r = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ query: ANILIST_Q, variables: { s } }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j?.errors?.[0]?.message || "errore " + r.status);
-      alResults = j.data.Page.media; alMsg = alResults.length ? "" : "Nessun risultato.";
+      alResults = await anilist(ANILIST_Q, { s }); alMsg = alResults.length ? "" : "Nessun risultato.";
     } catch (err) { alMsg = "Ricerca non riuscita (sei collegato a internet?) " + err.message; }
     if (dlg.open && draft) { renderEdit(); $("#alq").value = s; }
   },
   "al-pick"(b) {
     const m = alResults[b.dataset.j];
     if (!draft.links.some((l) => l.al === m.id)) draft.links.push({ t: m.type, al: m.id, mal: m.idMal || null, name: m.title.romaji,
-      cover: m.coverImage?.medium || "", format: m.format || "", year: m.startDate?.year || null });
+      cover: m.coverImage?.medium || "", format: m.format || "", year: m.startDate?.year || null, alt: altNames(m) });
     if (!draft.title) draft.title = m.title.romaji;
     alResults = []; renderEdit();
   },
@@ -420,7 +519,20 @@ const act = {
     t.deleted[draft.id] = Date.now();
     persist(); dlg.close(); render();
   },
-  stats() { renderStats(); dlg.showModal(); },
+  stats() { statType = ""; renderStats(); dlg.showModal(); },
+  "stats-type"(b) { statType = b.dataset.v; renderStats(); },
+  desc() { pref.desc = !pref.desc; savePref(); renderTracker(); },
+  heads() { pref.heads = !pref.heads; savePref(); renderTracker(); },
+  compact() { pref.compact = !pref.compact; savePref(); renderTracker(); },
+  "home-tog"(b) {
+    const t = db.trackers.find((x) => x.id === b.dataset.id);
+    t.home = t.home === false; t.homeU = Date.now(); persist(); renderSettings();
+  },
+  look(b) {
+    const k = b.dataset.k, v = b.dataset.v;
+    db.look = { ...lookOf(), [k]: k === "scuro" ? v === "1" : v, u: Date.now() };
+    persist(); applyLook(); renderSettings();
+  },
   tiers() { tdraft = structuredClone(tr().tiers); renderTiers(); dlg.showModal(); },
   "tier-up"(b) { const i = +b.dataset.i; [tdraft[i - 1], tdraft[i]] = [tdraft[i], tdraft[i - 1]]; renderTiers(); },
   "tier-down"(b) { const i = +b.dataset.i; [tdraft[i + 1], tdraft[i]] = [tdraft[i], tdraft[i + 1]]; renderTiers(); },
@@ -441,6 +553,14 @@ const act = {
   "f-clear"() { pref.tiers = []; pref.types = []; savePref(); renderTracker(); },
   "tiers-save"() { const t = tr(); t.tiers = tdraft; t.tiersU = Date.now(); persist(); dlg.close(); render(); },
   settings() { renderSettings(); dlg.showModal(); },
+  async news() {
+    let text;
+    try { const r = await fetch("VERSIONI.txt", { cache: "no-store" }); if (!r.ok) throw 0; text = (await r.text()).replace(/^\uFEFF/, ""); }
+    catch { text = "Non riesco a leggere le novità (serve internet)."; }
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Novità delle versioni</h2><pre class="news">${esc(text)}</pre>
+      <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+    dlg.showModal();
+  },
   "cfg-save"() {
     const repo = $("#cfg-repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, ""), token = $("#cfg-token").value.trim();
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) return ask("Scrivi il repo come utente/nome e incolla il token.", { cancel: null });
@@ -483,18 +603,31 @@ app.addEventListener("pointermove", (e) => {
   if (y < 80) scrollBy(0, -14); else if (y > innerHeight - 80) scrollBy(0, 14);
   const over = document.elementFromPoint(e.clientX, y)?.closest(".row, .tier");
   if (!over || over === drag.li) return;
-  if (over.classList.contains("row")) {
-    const r = over.getBoundingClientRect();
-    over.before(drag.li);
-    if (y > r.top + r.height / 2) over.after(drag.li);
-  } else {
-    const ol = over.querySelector(".rows"), onHead = y < over.querySelector(".tier-head").getBoundingClientRect().bottom;
-    if (onHead && ol.contains(drag.li)) over.previousElementSibling?.querySelector(".rows").append(drag.li); // su dalla testa → fine fascia sopra
-    else if (onHead) ol.prepend(drag.li);
-    else if (!ol.children.length || !ol.contains(drag.li)) ol.append(drag.li);
-  }
+  flip(() => {
+    if (over.classList.contains("row")) {
+      const r = over.getBoundingClientRect();
+      over.before(drag.li);
+      if (y > r.top + r.height / 2) over.after(drag.li);
+    } else {
+      const ol = over.querySelector(".rows"), onHead = y < over.querySelector(".tier-head").getBoundingClientRect().bottom;
+      if (onHead && ol.contains(drag.li)) over.previousElementSibling?.querySelector(".rows").append(drag.li); // su dalla testa → fine fascia sopra
+      else if (onHead) ol.prepend(drag.li);
+      else if (!ol.children.length || !ol.contains(drag.li)) ol.append(drag.li);
+    }
+  });
   drag.li.style.setProperty("--c", getComputedStyle(drag.li.closest(".tier")).getPropertyValue("--c"));
 });
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* Le righe vicine scivolano al loro nuovo posto invece di saltare (si misura prima e dopo lo spostamento). */
+function flip(move) {
+  const rows = calm() ? [] : [...document.querySelectorAll("#list .row")].filter((r) => r !== drag.li);
+  const before = new Map(rows.map((r) => [r, r.getBoundingClientRect().top]));
+  move();
+  for (const r of rows) {
+    const d = before.get(r) - r.getBoundingClientRect().top;
+    if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  }
+}
 function endDrag() {
   if (!drag) return;
   const { li } = drag, moved = li.previousElementSibling !== drag.prev || li.closest(".tier") !== drag.tier;
@@ -509,6 +642,9 @@ function endDrag() {
     persist();
   }
   render();
+  // Piccolo "atterraggio" della serie spostata.
+  if (moved && !calm()) document.querySelector(`#list .row[data-id="${CSS.escape(li.dataset.id)}"]`)
+    ?.animate([{ transform: "scale(1.03)", background: "var(--m4)" }, { transform: "none", background: "transparent" }], { duration: 450, easing: "ease-out" });
 }
 app.addEventListener("pointerup", endDrag);
 app.addEventListener("pointercancel", endDrag);
@@ -537,7 +673,8 @@ const gh = (method, body) => fetch(`https://api.github.com/repos/${cfg.repo}/con
 /* Unione: per ogni serie vince la modifica più recente (u); le cancellate restano cancellate; le fasce come blocco unico. */
 function merge(a, b) {
   const ids = [...new Set([...a.trackers, ...b.trackers].map((t) => t.id))];
-  return { app: "fulltrak", v: 1, trackers: ids.map((id) => {
+  const look = ((a.look?.u || 0) >= (b.look?.u || 0) ? a.look : b.look) || undefined;
+  return { app: "fulltrak", v: 1, look, trackers: ids.map((id) => {
     const x = a.trackers.find((t) => t.id === id), y = b.trackers.find((t) => t.id === id);
     if (!x || !y) return x || y;
     const deleted = { ...y.deleted };
@@ -545,7 +682,8 @@ function merge(a, b) {
     const m = new Map();
     for (const it of [...y.items, ...x.items]) { const o = m.get(it.id); if (!o || it.u > o.u) m.set(it.id, it); }
     const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
-    return { ...x, tiers: tw.tiers, tiersU: tw.tiersU, types: yw.types, typesU: yw.typesU, deleted,
+    const hw = (x.homeU || 0) >= (y.homeU || 0) ? x : y;
+    return { ...x, tiers: tw.tiers, tiersU: tw.tiersU, types: yw.types, typesU: yw.typesU, home: hw.home, homeU: hw.homeU, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
   }) };
 }
@@ -562,7 +700,7 @@ function sync() {
         if (r.ok) { const j = await r.json(); sha = j.sha; remote = JSON.parse(b64dec(j.content)); }
         else if (r.status !== 404) throw new Error(r.status === 401 ? "token non valido" : r.status === 404 ? "repo non trovato" : "GitHub " + r.status);
         const merged = remote ? merge(db, normalize(remote)) : db;
-        if (JSON.stringify(merged) !== JSON.stringify(db)) { db = merged; localStorage.setItem(KEY, JSON.stringify(db)); render(); }
+        if (JSON.stringify(merged) !== JSON.stringify(db)) { db = merged; localStorage.setItem(KEY, JSON.stringify(db)); applyLook(); render(); }
         if (remote && JSON.stringify(remote) === JSON.stringify(merged)) break;
         const p = await gh("PUT", { message: "FullTrak " + new Date().toISOString().slice(0, 16).replace("T", " "), content: b64enc(JSON.stringify(merged, null, 1)), sha });
         if (p.ok) break;
@@ -588,6 +726,7 @@ window.FT_SELFTEST = () => {
   return "ok";
 };
 
+applyLook();
 render();
 sync();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");

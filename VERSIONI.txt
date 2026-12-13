@@ -1,0 +1,34 @@
+﻿FULLTRAK — VERSIONI
+Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
+Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
+
+1.2 — 13 dicembre 2026
+- In fondo alla schermata d'inizio si vedono il numero della versione e "📜 Novità delle versioni".
+- Aspetto (⚙): stili Material, Classico, Windows 7 e Windows 95 (chiari o scuri) e colore a scelta, come in Frugames.
+  Valgono su tutti i dispositivi.
+- Home: niente più barra colorata; in ⚙ scegli quali tracciamenti vedere in home.
+- Lista: "▤ Testate fasce" (spento = un'unica lista senza intestazioni), "☰ Compatta" (senza copertine),
+  "↑ Crescente / ↓ Decrescente" per Cronologico e Alfabetico; ogni fascia può essere crescente o decrescente.
+- Spostando una serie le altre scivolano al loro posto e quella spostata fa un piccolo "atterraggio".
+- Con una finestra aperta la lista dietro non scorre più con la rotella.
+- Statistiche: in alto scegli Tutti, Anime, Manga, Manhwa… e i numeri contano solo quel tipo.
+- Date "Iniziato il / Finito il" per ogni stagione, ogni rivista, la lettura e ogni rilettura.
+- Collegando AniList si salvano anche i nomi alternativi (inglese, giapponese, sinonimi): la ricerca li trova.
+  Per le serie già collegate si scaricano da soli aprendo il tracciamento.
+- Icone PNG per installare l'app sul telefono; sul PC "Installa FullTrak per PC.bat" mette l'icona sul desktop e nel menu Start.
+
+1.1 — 13 dicembre 2026
+- Il numero grigio accanto a ogni serie è l'ordine di visione (prima era la posizione).
+- In alto si sceglie l'ordine: "Per fasce", "Cronologico" o "Alfabetico" (questi due in un'unica lista).
+- Ogni fascia ha il suo ordine (Preferenza, Cronologico o Alfabetico), da "Fasce".
+  Le prime due partono da Preferenza, le altre da Cronologico.
+- Le serie si trascinano solo dopo aver premuto "⠿ Sposta".
+- Filtri per fasce e per tipo (Anime, Manga…), con "Togli i filtri".
+- Tipi configurabili da "Tipi": ci sono già Manhwa e Manhua, se ne aggiungono altri quando vuoi.
+- Le serie con solo riletture contano come capitoli letti.
+
+1.0 — 13 dicembre 2026
+- Prima versione: lista dei tracciamenti e tracker "Anime & Manga" a fasce (dal vecchio CLASSIFICHE.xlsx).
+- Episodi per stagione con le volte che le hai riviste, film, capitoli letti e riletti, volumi unici.
+- Collegamenti a MyAnimeList e AniList cercando su AniList, con la copertina.
+- Statistiche, fasce modificabili, sincronizzazione con GitHub, esporta e importa.
