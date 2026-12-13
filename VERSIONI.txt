@@ -2,6 +2,9 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.3.1 — 13 dicembre 2026
+- Aprendo una finestra (serie, tipi, domande…) sul telefono non si apre più da sola la tastiera: si apre solo quando tocchi un campo.
+
 1.3 — 13 dicembre 2026
 - I pulsanti in fondo alle finestre (Elimina, Annulla, Salva…) restano sempre visibili mentre scorri.
 - "Salva" nella finestra della serie (o di una sotto-serie) salva, mostra "Salvato ✓" e ti lascia dove sei. Per uscire usa Annulla/Chiudi.

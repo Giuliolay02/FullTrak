@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.3"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.3.1"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -318,6 +318,9 @@ let draft = null, isNew = false, alResults = [], alMsg = "";
 let openBox = new Set(); // riquadri aperti (collegamenti, riviste, riletture): restano com'erano mentre la finestra si ridisegna
 let parent = null; // mentre si modifica un sequel: la serie a cui appartiene (draft = il sequel, dentro parent.sequels)
 
+// Aprendosi, una finestra mette il fuoco sul primo campo e sul telefono apre la tastiera: il fuoco va invece alla finestra stessa.
+const showModal0 = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () { showModal0.call(this); this.focus(); };
 function openEdit(id) {
   const t = tr();
   const it = t.items.find((i) => i.id === id);
@@ -722,7 +725,7 @@ let progBox = null;
 function progress(text, frac) {
   if (text === null) return progBox?.open && progBox.close();
   if (!progBox) {
-    progBox = document.createElement("dialog"); progBox.className = "prog";
+    progBox = document.createElement("dialog"); progBox.className = "prog"; progBox.tabIndex = -1;
     progBox.addEventListener("cancel", (e) => e.preventDefault()); // non si chiude con Esc mentre lavora
     document.body.append(progBox);
   }
@@ -1035,7 +1038,7 @@ const act = {
   "tier-add"() { tdraft.push({ id: uid(), name: "NUOVA FASCIA", color: "#938f99", sort: "order" }); renderTiers(); },
   types() { tdraft = structuredClone(tr().types); renderTypes(); dlg.showModal(); },
   "type-del"(b) { tdraft.splice(b.dataset.i, 1); renderTypes(); },
-  "type-add"() { tdraft.push({ id: uid(), name: "", sub: false }); renderTypes(); dlg.querySelector(".tier-edit:last-of-type input")?.focus(); },
+  "type-add"() { tdraft.push({ id: uid(), name: "", sub: false }); renderTypes(); },
   "types-save"() {
     const t = tr();
     t.types = tdraft.filter((x) => x.name.trim()).map((x) => ({ id: x.id, name: x.name.trim(), sub: !!x.sub }));
