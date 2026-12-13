@@ -15,6 +15,8 @@
     --m1: #1d1b20; --m2: #211f26; --m3: #2b2930; --m4: #36343b;
     --mp: #d0bcff; --mon: #381e72; --msec: #4a4458; --monsec: #e8def8; --mout: #938f99; --moutv: #49454f;
     --pc: #4f378b; --onpc: #eaddff; --err: #f2b8b5; --good: #81c995; --mid: #fdd663;
+    /* Settimana: colori pieni e accesi (scritta scura sopra), uguali in ogni stile */
+    --wg: #22c55e; --wm: #facc15; --wb: #ef4444; --won: #111;
     color-scheme: dark;
     font-family: Roboto, "Segoe UI", system-ui, sans-serif;
   }
@@ -79,6 +81,13 @@
   .tier-head .dot { width: 14px; height: 14px; border-radius: 999px; background: var(--c); flex: none; }
   .tier-head small { margin-left: auto; color: var(--muted); font-weight: 500; }
   .rows { list-style: none; margin: 0; padding: 4px 0 0; min-height: 8px; }
+  /* Stili che scorrono di lato: ‹ › sopra i bordi, solo se c'è altro da quella parte */
+  .hscroll { position: relative; }
+  .hscroll .fchips { scrollbar-width: none; }
+  .hs-btn { position: absolute; top: 0; z-index: 1; display: none; place-items: center; width: 44px; height: 34px; padding: 0; border: 0; border-radius: 8px;
+    background: var(--m4); color: var(--text); font-size: 22px; line-height: 1; box-shadow: 0 0 12px 6px var(--m1); cursor: pointer; }
+  .hs-l { left: 0; } .hs-r { right: 0; }
+  .hscroll.can-l .hs-l, .hscroll.can-r .hs-r { display: grid; }
   .fchips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: thin; }
   .fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; padding: 6px 12px; min-height: 34px;
     background: transparent; box-shadow: inset 0 0 0 1px var(--mout); font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -305,7 +314,7 @@
   /* colonne di 40px che si stringono se le icone sono tante (voci aggiunte): ogni riquadro sborda di 26px sotto il successivo, l'emoji sta nella parte che si vede */
   .card-covers.tight { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 40px); padding-right: 26px; }
   .card-covers.tight .cat-tile { margin-right: 0; width: calc(100% + 26px); justify-items: start; padding-left: 4px; font-size: 22px; }
-  .cat-tile.good { --c: var(--good); } .cat-tile.mid { --c: var(--mid); } .cat-tile.bad { --c: var(--err); } .cat-tile.none { --c: var(--m4); }
+  .cat-tile.good { --c: var(--wg); } .cat-tile.mid { --c: var(--wm); } .cat-tile.bad { --c: var(--wb); } .cat-tile.none { --c: var(--m4); }
   /* Tabella della settimana, come il foglio HABIT */
   .wbox { background: var(--m1); border-radius: 16px; padding: 6px; margin-bottom: 8px; }
   .wtab { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
@@ -319,14 +328,15 @@
   .wcell { width: 44px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-weight: 700; box-shadow: inset 0 0 0 1px var(--moutv); }
   .wcell:hover { background: var(--m3); }
   /* colori tenui col testo normale: leggibili in tutti gli stili, chiari e scuri */
-  .wcell.v1, .wcell.v2, .wcell.chk.on { background: color-mix(in srgb, var(--good) 45%, transparent); }
-  .wcell.v3 { background: color-mix(in srgb, var(--mid) 45%, transparent); } .wcell.v4, .wcell.v5 { background: color-mix(in srgb, var(--err) 45%, transparent); }
+  .wcell.v1, .wcell.v2, .wcell.chk.on { background: var(--wg); color: var(--won); }
+  .wcell.v3 { background: var(--wm); color: var(--won); } .wcell.v4, .wcell.v5 { background: var(--wb); color: var(--won); }
   .wnum { width: 56px; height: 40px; text-align: center; border: 1px solid var(--mout); border-radius: 8px; background: transparent; color: var(--text); font: inherit; }
   .wtot td { font-weight: 700; height: 40px; border-bottom: 0; }
   .wtot td small { font-weight: 400; color: var(--muted); }
-  .wtot td.good { background: color-mix(in srgb, var(--good) 30%, transparent); }
-  .wtot td.mid { background: color-mix(in srgb, var(--mid) 30%, transparent); }
-  .wtot td.bad { background: color-mix(in srgb, var(--err) 30%, transparent); }
+  .wtot td:is(.good, .mid, .bad) small { color: inherit; opacity: .75; }
+  .wtot td.good { background: var(--wg); color: var(--won); }
+  .wtot td.mid { background: var(--wm); color: var(--won); }
+  .wtot td.bad { background: var(--wb); color: var(--won); }
   .wpick:popover-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: calc(100vw - 16px); }
   .wpick .wpick-t { flex-basis: 100%; padding: 2px 4px; font-size: 12px; color: var(--muted); }
   .wpick button.wcell { width: 44px; height: 44px; display: inline-block; padding: 0; text-align: center; }
@@ -335,9 +345,9 @@
   .wnote textarea { resize: vertical; }
   dialog .seg { margin: 4px 0 8px; }
   .whist td .text { white-space: nowrap; }
-  .whist td.good { background: color-mix(in srgb, var(--good) 30%, transparent); }
-  .whist td.mid { background: color-mix(in srgb, var(--mid) 30%, transparent); }
-  .whist td.bad { background: color-mix(in srgb, var(--err) 30%, transparent); }
+  .whist td.good { background: var(--wg); color: var(--won); }
+  .whist td.mid { background: var(--wm); color: var(--won); }
+  .whist td.bad { background: var(--wb); color: var(--won); }
   .whist td:not(:first-child):not(:last-child), .whist th { text-align: center; }
   .tscroll { overflow-x: auto; }
   .tscroll table { font-size: 13px; }

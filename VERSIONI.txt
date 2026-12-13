@@ -2,6 +2,12 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.5 — 13 dicembre 2026
+- In home le schede "Spesa", "Dispensa" e "Menù della dieta" sono diventate una sola: "🍽️ Cibo" (ancora "In arrivo").
+- Settimana: verde, giallo e rosso ora sono colori pieni e accesi (caselle, totali, storico e scheda in home).
+- Impostazioni e 🎨: tolta la frase di spiegazione sotto gli stili; se gli stili non stanno tutti, compaiono le frecce ‹ › per scorrerli
+  (sul PC scorrono anche con la rotella del mouse).
+
 1.4 — 13 dicembre 2026
 - In fondo alla home ci sono le schede delle prossime sezioni: Liste, Spesa, Dispensa e Menù della dieta. Per ora si vedono soltanto ("In arrivo") e non si aprono.
 - Nuovo "Cose da fare" nella home: una lista da spuntare. Scrivi in alto e tocca "+ Aggiungi"; tocca il cerchio per segnarla fatta.

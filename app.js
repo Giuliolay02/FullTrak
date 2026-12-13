@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.4"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.5"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -130,13 +130,31 @@ const lookOf = () => { const t = view.screen === "tracker" && tr(); return t?.lo
 function lookControls(L, scope = "") {
   const sc = scope ? ` data-scope="${scope}"` : "";
   const segBtn = (v, label, on) => `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" data-act="look" data-k="scuro" data-v="${v}"${sc}>${label}</button>`;
-  return `<div class="fchips" role="group" aria-label="Stile">${LOOK_STILI.map(([v, s]) => `<button type="button" class="fchip ${L.stile === v ? "on" : ""}"
+  setTimeout(hsAll);
+  return `<div class="hscroll"><button type="button" class="hs-btn hs-l" data-act="hs" data-d="-1" aria-label="Stili precedenti">‹</button>
+    <div class="fchips" role="group" aria-label="Stile">${LOOK_STILI.map(([v, s]) => `<button type="button" class="fchip ${L.stile === v ? "on" : ""}"
       aria-pressed="${L.stile === v}" data-act="look" data-k="stile" data-v="${v}"${sc}>${s}</button>`).join("")}</div>
+    <button type="button" class="hs-btn hs-r" data-act="hs" data-d="1" aria-label="Altri stili">›</button></div>
     ${LOOK_DUE.includes(L.stile) ? `<div class="seg" role="group" aria-label="Chiaro o scuro">${segBtn("", "☀️ Chiaro", !L.scuro)}${segBtn("1", "🌙 Scuro", L.scuro)}</div>` : ""}
     <div class="swatches">${LOOK_SWATCHES.map(([c, n]) => `<button type="button" class="sw ${L.colore === c ? "on" : ""}" data-act="look" data-k="colore" data-v="${c}"${sc}
         style="background:${c || "conic-gradient(#d0bcff, #8fb3d6, #008080, #d0bcff)"}" title="${n}" aria-label="${n}"></button>`).join("")}
       <label class="pill small" style="display:inline-flex;align-items:center;gap:6px">Altro… <input type="color" id="look-color"${sc} value="${L.colore || "#7e57c2"}"></label></div>`;
 }
+// Riga che scorre di lato (stili): le frecce compaiono solo se c'è altro da quella parte; la rotella scorre di lato.
+function hsUpdate(w) {
+  const r = w.querySelector(".fchips"), x = Math.round(r.scrollLeft);
+  w.classList.toggle("can-l", x > 1); w.classList.toggle("can-r", x + r.clientWidth < r.scrollWidth - 1);
+}
+// Il ResizeObserver aggiorna le frecce anche quando la riga prende le misure dopo (finestra che si apre).
+const hsRO = new ResizeObserver((es) => es.forEach((x) => hsUpdate(x.target)));
+const hsAll = () => document.querySelectorAll(".hscroll").forEach((w) => { hsRO.observe(w); hsUpdate(w); });
+document.addEventListener("scroll", (e) => { const w = e.target.closest?.(".hscroll"); if (w) hsUpdate(w); }, true);
+addEventListener("resize", hsAll);
+document.addEventListener("wheel", (e) => {
+  const r = e.target.closest?.(".hscroll")?.querySelector(".fchips");
+  if (!r || r.scrollWidth <= r.clientWidth || !e.deltaY) return;
+  e.preventDefault(); r.scrollLeft += e.deltaY;
+}, { passive: false });
 function renderTrackLook() {
   const t = tr(), own = !!t.look?.own;
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Aspetto di "${esc(t.name)}"</h2>
@@ -265,12 +283,10 @@ function syncHtml() {
 // Copertine delle prime serie (in ordine di fascia) per la scheda della home.
 const homeCovers = (t) => t.tiers.flatMap((x) => t.items.filter((i) => tierOf(t, i) === x.id).sort(SORT_FN.manual))
   .map((i) => httpsUrl(i.links.find((l) => l.cover)?.cover)).filter(Boolean).slice(0, 6);
-// Sezioni in preparazione: in home si vedono ma non si aprono ancora (diventano tracciamenti veri quando sono pronte)
+// Sezioni in preparazione (Cibo = Spesa + Dispensa + Menù della dieta in una sezione sola): in home si vedono ma non si aprono ancora (diventano tracciamenti veri quando sono pronte)
 const HOME_SOON = [
   ["📋", "Liste", "Da comprare, da leggere, musica, nomi da ricordare…"],
-  ["🛒", "Spesa", "La lista della spesa, divisa per reparto"],
-  ["🥫", "Dispensa", "Il cibo che hai in casa"],
-  ["🥗", "Menù della dieta", "Cosa mangiare ogni giorno della settimana"],
+  ["🍽️", "Cibo", "Spesa, dispensa e menù della dieta"],
 ];
 function render() {
   if (drag) return;
@@ -906,7 +922,6 @@ function renderSettings() {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Impostazioni</h2>
     <h3>Aspetto</h3>
     ${lookControls(appLook())}
-    <p>Lo stile e il colore valgono su tutti i tuoi dispositivi (arrivano con la sincronizzazione). Ogni tracciamento può averne uno suo (pulsante 🎨 dentro il tracciamento).</p>
     <h3>Tracciamenti in home</h3>
     ${db.trackers.map((t) => `<label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
       <span>${esc(t.name)}</span></label>`).join("")}
@@ -971,6 +986,7 @@ function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
 
 /* ---------- Azioni (pulsanti con data-act) ---------- */
 const act = {
+  hs: (b) => { const r = b.parentElement.querySelector(".fchips"); r.scrollBy({ left: +b.dataset.d * r.clientWidth * 0.7, behavior: "smooth" }); },
   home() { view = { screen: "home" }; q = ""; applyLook(); render(); scrollTo(0, 0); },
   open(b) {
     view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = "";
