@@ -2,6 +2,36 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.4 — 13 dicembre 2026
+- In fondo alla home ci sono le schede delle prossime sezioni: Liste, Spesa, Dispensa e Menù della dieta. Per ora si vedono soltanto ("In arrivo") e non si aprono.
+- Nuovo "Cose da fare" nella home: una lista da spuntare. Scrivi in alto e tocca "+ Aggiungi"; tocca il cerchio per segnarla fatta.
+- Tocca una cosa da fare per cambiarla, darle una scadenza ("Entro", in rosso se è passata), scrivere "In attesa di" o eliminarla. Le fatte vanno in "Fatte", da dove puoi toglierle tutte insieme.
+- Nuovo "Settimana" nella home, con la stessa tabella del foglio HABIT: una riga per giorno (oggi evidenziato), una colonna per ogni pasto e voce, in fondo la riga "Settimana" coi totali. Pasti: tocca la casella e scegli il voto da 1 a 5 (1–2 bene, 3 così così, 4 sgarro, 5 sgarro grosso); spunte: tocca per ✓; numeri (lettura, Instagram…): scrivili nella casella. Al telefono la tabella scorre di lato e la colonna dei giorni resta ferma.
+- La riga "Settimana" è colorata come nel foglio (verde = obiettivo raggiunto, giallo = quasi, rosso = no); con ‹ › cambi settimana e sotto c'è un posto per le note.
+- "Voci" nella Settimana: tutte le voci si possono cambiare, spostare (↑) o eliminare, anche quelle di partenza (pasti, film, sport, Instagram…): nome, icona, i pasti o le scelte (es. Calcetto ed Esercizi), il tipo (spunta, numero o pasti: anche per Lettura e Instagram), l'unità, se sommare o fare la media al giorno, l'obiettivo a settimana "almeno" o "al massimo" e da quando diventa giallo. "+ Nuova voce" ne aggiunge una: spunta (es. 💧 Acqua), numero (es. 🏃 Corsa in km, sommato o in media al giorno) o pasti.
+- "Storico" si può vedere per Settimane, Mesi o Anni: mesi e anni mostrano la media a settimana, colorata con gli stessi obiettivi. Tocca un mese per vederne le settimane.
+- "Storico" mostra tutte le settimane in una tabella colorata, con la media. Le settimane del 2026 e le cose da fare si importano da ⚙ → Importa (file dati-settimana-todo.json).
+- Nuovo tracciamento "Estratto conto" nella home: la scheda mostra le immagini delle categorie dove spendi di più.
+- Si apre sul mese da completare: se il mese prima non è ancora chiuso parte da lì, se no dal mese di adesso. Con ‹ › scorri i mesi; tocca il nome del mese per sceglierne uno qualsiasi (✓ = chiuso, • = da chiudere).
+- In alto: spese del mese, stipendio/entrate (tocca il numero per scriverlo), risparmiato e risparmio potenziale (con gli ammortamenti).
+- Aggiungi una voce: Cosa, Importo (es. 12,50), Data, Categoria, "+ Aggiungi". Se scrivi un nome già usato, la categoria si sceglie da sola.
+- Le barre delle categorie stanno nel riquadro "Categorie", chiuso: toccalo per aprirlo. Mostrano quanto hai speso e la tacca dell'obiettivo (in rosso se lo superi). Toccane una per vedere solo quelle voci.
+- Tocca una voce per cambiarla, eliminarla o ammortizzarla su più mesi.
+- I suggerimenti sotto "Cosa" e i menù a tendina (categorie, ordine, filtri…) ora sono nei colori e nello stile di FullTrak, non più quelli grigi del browser. Nei suggerimenti: frecce ↑↓ e Invio per scegliere, Esc per chiuderli.
+- Estratto conto, categorie più precise: nuove Salute, Sport, Commissioni e burocrazia; "Abbigliamento" ora si chiama Vestiti; le bollette sono divise in Luce, Gas, Acqua e Casa e tasse (TARI, condominio…).
+- Storico sistemato: voci spostate nella categoria giusta (es. calcetto in Sport, commissioni PayPal in Commissioni, NOW negli abbonamenti) e nomi uguali scritti in modi diversi resi uno solo (es. "Glovo prime"/"Glovoo prime" → "Abbonamento Glovo", "Tassa Paypal" → "Commissione paypal"). Per averlo: ⚙ → Importa il nuovo dati-estratto-conto.json (non crea doppioni). I totali non cambiano.
+- Sopra l'elenco delle voci il totale ora conta solo le spese, come "spese del mese", senza i pagamenti rimborsati.
+- Al telefono il pulsante per tornare indietro è solo "←", così il titolo si legge intero.
+- Tutte le finestre si chiudono anche toccando fuori, con Esc o con il tasto Indietro del telefono. Se ci avevi cambiato qualcosa senza salvare, prima chiede "Chiudere senza salvare?".
+- I pulsantini piccoli (filtri, "Non sincronizzato", "Novità delle versioni") si prendono meglio col dito.
+- "✓ Chiudi il mese" in fondo, quando hai finito (anche nei giorni dopo). Un mese chiuso si può sempre modificare o riaprire.
+- "Categorie": aggiungi, rinomina, colore, obiettivo al mese, tipo (Spesa, Entrata come vendite e rimborsi, Fuori dal totale), ordine, e "Unisci in…" per unirne due. Anche l'obiettivo di risparmio.
+- "Statistiche": scegli Tutto, un anno o "Periodo…" (dal mese / al mese): spese, entrate, risparmiato, dove vanno i soldi e la tabella mese per mese con medie e obiettivi (tocca un mese per aprirlo).
+- "Un mese / Tutti i mesi": la vista totale mostra tutte le voci dello storico, con spese, entrate e risparmiato di sempre.
+- "Filtri" (in tutte e due le viste): dal/al, importo da/fino a, categorie (anche più di una) e ordine (data, importo, nome). Restano mentre cambi mese; "Togli i filtri" li azzera.
+- "Cerca…" cerca nella vista che stai guardando; dal mese c'è "Cerca in tutti i mesi".
+- Lo storico del 2026 dagli Excel si importa da ⚙ → Importa (file dati-estratto-conto.json).
+
 1.3.1 — 13 dicembre 2026
 - Aprendo una finestra (serie, tipi, domande…) sul telefono non si apre più da sola la tastiera: si apre solo quando tocchi un campo.
 

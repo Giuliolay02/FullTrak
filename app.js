@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.3.1"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.4"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -19,6 +19,33 @@ const DEFAULT_TIERS = [
   ["MEH GARBATO", "#06b8b8"], ["POTEVO ANCHE FARE ALTRO EH", "#4f86e0"], ["NON MI HA PRESO", "#ff4040"],
   ["MILAN", "#a0602a"], ["DROPPATO", "#a64dff"], ["BOH/IN SOSPESO/IMPOSSIBILE DA VALUTARE/ABORTITO", "#ffe000"],
 ];
+// Estratto conto: categorie di base (come nel foglio Excel): id, nome, colore, obiettivo al mese, tipo ("" spesa, "in" entrata = toglie dalle spese, "out" fuori dal totale).
+const CONTO_CATS = [
+  ["spesa", "Spesa", "#4caf50", 200], ["affitto", "Affitto casa", "#8d6e63"],
+  ["luce", "Luce", "#ffca28"], ["gas", "Gas", "#ff8f00"], ["acqua", "Acqua", "#42a5f5"], ["casa", "Casa e tasse", "#a1887f"],
+  ["cibo", "Cibo", "#ff7043", 125], ["abbigl", "Vestiti", "#ec407a"], ["fumetti", "Fumetti", "#ab47bc", 150],
+  ["abbon", "Altri Abbonamenti", "#5c6bc0"], ["trasporti", "Trasporti", "#26a69a"],
+  ["salute", "Salute", "#f06292"], ["sport", "Sport", "#7cb342"], ["burocrazia", "Commissioni e burocrazia", "#b0bec5"],
+  ["ignoto", "Ignoto", "#9e9e9e"], ["altro", "Altro", "#78909c"], ["regali", "Regali", "#e53935"], ["vacanze", "Vacanze", "#29b6f6"],
+  ["rimb", "Pagamenti rimborsati", "#bdbdbd", 0, "out"], ["vendite", "Vendite", "#9ccc65", 0, "in"], ["vincite", "Vincite/Rimborsi", "#d4e157", 0, "in"],
+];
+const contoBlank = () => ({ id: "conto", type: "conto", name: "Estratto conto", catsU: 0, saveGoal: 0, items: [], months: {}, deleted: {},
+  cats: CONTO_CATS.map(([id, name, color, goal = 0, kind = ""]) => ({ id, name, color, goal, kind })) });
+// 1.4: Cose da fare (checklist) e Settimana (abitudini del foglio HABIT): vedi le loro sezioni più sotto.
+const todoBlank = () => ({ id: "todo", type: "todo", name: "Cose da fare", items: [], deleted: {} });
+// Voci di partenza della Settimana (come il foglio HABIT): l'utente le cambia o le toglie da "Voci"; gli id sono quelli dei totali del riassunto
+const weekVoci = () => [
+  { id: "sgarri", name: "Pasti", icon: "🍽️", kind: "pasti", opts: ["Colazione", "Prima merenda", "Pranzo", "Seconda merenda", "Cena"], dir: "max", goal: 1, mid: 2 },
+  { id: "cochina", name: "Cochina", icon: "🍳", kind: "x" },
+  { id: "lettura", name: "Lettura", icon: "📖", kind: "n", unit: "min", dir: "min", goal: 120 },
+  { id: "film", name: "Film", icon: "🎬", kind: "x", dir: "min", goal: 1 },
+  { id: "bagno", name: "Bagno", icon: "🛁", kind: "x", dir: "min", goal: 1 },
+  { id: "camera", name: "Camera", icon: "🛏️", kind: "x", dir: "min", goal: 1 },
+  { id: "sport", name: "Sport", icon: "⚽", kind: "x", opts: ["⚽ Calcetto/padel", "🏋️ Esercizi"], dir: "min", goal: 3 },
+  { id: "insta", name: "Instagram", icon: "📱", kind: "n", unit: "min", avg: true, dir: "max", goal: 45 },
+];
+const weekBlank = () => ({ id: "settimana", type: "week", name: "Settimana", items: [], days: {}, weeks: {}, voci: weekVoci(), vociU: 0, deleted: {} });
+const CAT_KINDS = { "": "Spesa", in: "Entrata", out: "Fuori dal totale" };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -35,7 +62,24 @@ function blank() {
 
 /* Completa i dati vecchi o importati; deve dare lo stesso risultato su ogni dispositivo (niente date nuove tranne che per le serie corrette). */
 function normalize(d) {
+  if (!d.trackers.some((t) => t.type === "conto")) d.trackers.push(contoBlank()); // 1.4: estratto conto (vuoto finché non lo usi o importi)
+  if (!d.trackers.some((t) => t.type === "todo")) d.trackers.push(todoBlank()); // 1.4: cose da fare
+  if (!d.trackers.some((t) => t.type === "week")) d.trackers.push(weekBlank()); // 1.4: settimana
   for (const t of d.trackers) {
+    if (t.type === "conto") { t.items ??= []; t.months ??= {}; t.deleted ??= {}; continue; }
+    if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; continue; }
+    if (t.type === "week") {
+      t.items ??= []; t.days ??= {}; t.weeks ??= {}; t.deleted ??= {};
+      if (!t.voci) { t.voci = [...weekVoci(), ...(t.extra || [])]; t.vociU = t.extraU || 0; }
+      delete t.extra; delete t.extraU; t.vociU ??= 0;
+      for (const v of t.voci) { v.opts ??= []; v.unit ??= ""; v.avg ??= false; v.dir ??= ""; v.goal ??= null; v.mid ??= null; }
+      for (const d of Object.values(t.days)) { // giorni scritti col formato di prima (e da importa-settimana.py): pasti per posizione, calcetto/esercizi
+        const MEAL0 = ["Colazione", "Prima merenda", "Pranzo", "Seconda merenda", "Cena"];
+        if (Array.isArray(d.pasti)) { d.sgarri ??= Object.fromEntries(d.pasti.map((v, i) => [MEAL0[i], v]).filter(([, v]) => v)); delete d.pasti; }
+        if ("calcetto" in d || "esercizi" in d) { d.sport ??= [d.calcetto && "⚽ Calcetto/padel", d.esercizi && "🏋️ Esercizi"].filter(Boolean); delete d.calcetto; delete d.esercizi; }
+      }
+      continue;
+    }
     if (!t.types) { t.types = DEFAULT_TYPES.map(([id, name]) => ({ id, name })); t.typesU = 0; }
     if (!t.types.some((x) => "sub" in x)) { // 1.3: Sequel e SpinOff diventano tipi con la loro zona nei dettagli (una volta sola)
       if (!t.types.some((x) => x.id === "O")) t.types.push({ id: "O", name: "SpinOff" });
@@ -221,18 +265,27 @@ function syncHtml() {
 // Copertine delle prime serie (in ordine di fascia) per la scheda della home.
 const homeCovers = (t) => t.tiers.flatMap((x) => t.items.filter((i) => tierOf(t, i) === x.id).sort(SORT_FN.manual))
   .map((i) => httpsUrl(i.links.find((l) => l.cover)?.cover)).filter(Boolean).slice(0, 6);
+// Sezioni in preparazione: in home si vedono ma non si aprono ancora (diventano tracciamenti veri quando sono pronte)
+const HOME_SOON = [
+  ["📋", "Liste", "Da comprare, da leggere, musica, nomi da ricordare…"],
+  ["🛒", "Spesa", "La lista della spesa, divisa per reparto"],
+  ["🥫", "Dispensa", "Il cibo che hai in casa"],
+  ["🥗", "Menù della dieta", "Cosa mangiare ogni giorno della settimana"],
+];
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return renderTracker();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
     <main class="wrap"><div class="home">${db.trackers.filter((t) => t.home !== false).map((t) => `
-      <button class="card" data-act="open" data-id="${esc(t.id)}">
+      <button class="card" data-act="open" data-id="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         <span class="card-name">${esc(t.name)}</span>
-        <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>
-      </button>`).join("") || `<p class="sub">Nessun tracciamento in home: sceglili da ⚙.</p>`}</div>
+        <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
+      </button>`).join("") || `<p class="sub">Nessun tracciamento in home: sceglili da ⚙.</p>`}
+      ${HOME_SOON.map(([ic, name, sub]) => `<div class="card soon" aria-disabled="true"><span class="soon-ic" aria-hidden="true">${ic}</span>
+        <span class="card-name">${esc(name)}</span><span class="card-sub">${esc(sub)}</span><span class="soon-tag">In arrivo</span></div>`).join("")}</div>
       ${isApp() ? "" : `<div><button class="tonal" data-act="install">📲 Installa l'app</button></div>`}
       <footer class="foot">FullTrak versione ${FT_VERSION} · <button class="text small" data-act="news">📜 Novità delle versioni</button></footer></main>`;
 }
@@ -240,7 +293,7 @@ function render() {
 function renderTracker() {
   const t = tr();
   if (!$("#list")) {
-    app.innerHTML = `<header class="bar"><button class="pill" data-act="home">← FullTrak</button>
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
         <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
       <main class="wrap"><div class="tools">
         <input class="search" id="q" type="search" placeholder="Cerca una serie…" aria-label="Cerca" value="${esc(q)}">
@@ -320,7 +373,17 @@ let parent = null; // mentre si modifica un sequel: la serie a cui appartiene (d
 
 // Aprendosi, una finestra mette il fuoco sul primo campo e sul telefono apre la tastiera: il fuoco va invece alla finestra stessa.
 const showModal0 = HTMLDialogElement.prototype.showModal;
-HTMLDialogElement.prototype.showModal = function () { showModal0.call(this); this.focus(); };
+// Regola fissa: ogni finestra si chiude con Esc, col tasto Indietro del telefono e toccando fuori (closedby);
+// se in una finestra con "Salva" hai cambiato qualcosa, prima chiede.
+HTMLDialogElement.prototype.showModal = function () { this.setAttribute("closedby", "any"); delete this.dataset.dirty; showModal0.call(this); this.focus(); };
+document.addEventListener("input", (e) => { const d = e.target.closest?.("dialog"); if (d?.querySelector('[data-act$="save"]') && !e.target.closest(".suggest")) d.dataset.dirty = 1; }, true);
+document.addEventListener("click", (e) => { const b = e.target.closest?.('[data-act$="save"]'); if (b) delete b.closest("dialog")?.dataset.dirty; }, true);
+document.addEventListener("cancel", async (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDialogElement) || !d.dataset.dirty) return;
+  e.preventDefault();
+  if (await ask("Chiudere senza salvare? Le modifiche si perdono.", { ok: "Chiudi" })) { delete d.dataset.dirty; d.close(); }
+}, true);
 function openEdit(id) {
   const t = tr();
   const it = t.items.find((i) => i.id === id);
@@ -891,7 +954,8 @@ dlg.addEventListener("change", async (e) => {
     const data = JSON.parse(await e.target.files[0].text());
     if (data?.app !== "fulltrak" || !Array.isArray(data.trackers)) throw new Error("non è un file di FullTrak");
     db = merge(db, normalize(data)); persist(); dlg.close(); applyLook(); render();
-    ask(`Importato: ${data.trackers.map((t) => `${t.items.length} serie in "${t.name}"`).join(", ")}.`, { cancel: null });
+    const n = (t) => (t.type === "week" ? Object.keys(t.weeks || {}).length : t.items.length);
+    ask(`Importato: ${data.trackers.filter(n).map((t) => `${n(t)} ${({ conto: "voci", todo: "cose da fare", week: "settimane" })[t.type] || "serie"} in "${t.name}"`).join(", ")}.`, { cancel: null });
   } catch (err) { ask("Non riesco a importare il file: " + err.message, { cancel: null }); }
 });
 
@@ -908,7 +972,13 @@ function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
 /* ---------- Azioni (pulsanti con data-act) ---------- */
 const act = {
   home() { view = { screen: "home" }; q = ""; applyLook(); render(); scrollTo(0, 0); },
-  open(b) { view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = ""; applyLook(); render(); scrollTo(0, 0); fillAltNames(tr()); },
+  open(b) {
+    view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = "";
+    if (tr()?.type === "conto") { view.month = contoStart(tr()); flt = structuredClone(FLT0); }
+    if (tr()?.type === "week") view.week = mondayOf(ymd());
+    applyLook(); render(); scrollTo(0, 0);
+    if (!["conto", "todo", "week"].includes(tr()?.type)) fillAltNames(tr());
+  },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
   close() { dlg.close(); },
@@ -1077,6 +1147,325 @@ const act = {
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
 };
+/* ---------- Estratto conto: voci del mese, stipendio, chiusura del mese, categorie, statistiche ----------
+   Tracker type "conto": cats:[{id,name,color,goal,out}] + catsU + saveGoal (un blocco), items:[{id,what,amount,date,cat,amm?,u}],
+   months:{"AAAA-MM":{inc,closed,u}}. Come nel foglio: totale = categorie non "out"; risparmiato = stipendio − totale;
+   ammortati = per le voci con amm mesi, la parte che non è di questo mese; risparmio potenziale = risparmiato + ammortati. */
+const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+const euro = (n) => (+n || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+// "12,50" "1.234,5" "12.5" → numero con 2 decimali; vuoto o sbagliato → NaN
+const money = (v) => { let s = String(v ?? "").replace(/[\s€]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); return s && Number.isFinite(+s) ? Math.round(s * 100) / 100 : NaN; };
+const moneyIn = (n) => (n ? String(n).replace(".", ",") : "");
+const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const nowMonth = () => ymd().slice(0, 7);
+const mName = (k) => `${MESI[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
+const mAdd = (k, n) => ymd(new Date(+k.slice(0, 4), +k.slice(5) - 1 + n, 1)).slice(0, 7);
+const catOf = (t, id) => t.cats.find((c) => c.id === id) || { id, name: "Senza categoria", color: "#888888" };
+const catOptions = (t, sel) => t.cats.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+function monthCalc(t, k) {
+  const its = t.items.filter((i) => i.date.startsWith(k)), by = {};
+  for (const i of its) by[i.cat] = (by[i.cat] || 0) + i.amount; // entrate in positivo: nel totale contano col meno
+  const spent = sum(its.map((i) => ({ in: -i.amount, out: 0 })[catOf(t, i.cat).kind] ?? i.amount)), inc = +t.months[k]?.inc || 0;
+  const amm = sum(its.filter((i) => i.amm > 1).map((i) => i.amount - i.amount / i.amm));
+  return { its, by, spent, inc, saved: inc - spent, amm, pot: inc - spent + amm };
+}
+// Mese da cui partire: il più vecchio non chiuso prima di questo (a inizio mese si completa quello prima), se no questo.
+const contoStart = (t) => [...new Set(t.items.map((i) => i.date.slice(0, 7)))].filter((k) => k < nowMonth() && !t.months[k]?.closed).sort()[0] || nowMonth();
+// Immagine di ogni categoria (le nuove: la prima lettera del nome).
+const CAT_ICONS = { spesa: "🛒", affitto: "🏠", utenze: "💡", luce: "💡", gas: "🔥", acqua: "💧", casa: "🏢", salute: "🩺", sport: "⚽", burocrazia: "🧾", cibo: "🍕", abbigl: "👕", fumetti: "📚", abbon: "📺", trasporti: "🚌", ignoto: "❔",
+  altro: "📦", regali: "🎁", vacanze: "🏖️", rimb: "↩️", vendite: "🏷️", vincite: "🍀" };
+const catIcon = (x) => CAT_ICONS[x.id] || esc([...(x.name.trim() || "?")][0].toUpperCase());
+// Scheda della home: le categorie dove spendi di più (questo mese, poi tutto lo storico), come le copertine di Anime & Manga.
+function contoCard(t) {
+  const k = nowMonth(), open = contoStart(t), now = monthCalc(t, k).by, all = {};
+  for (const i of t.items) all[i.cat] = (all[i.cat] || 0) + i.amount;
+  const top = t.cats.filter((x) => !x.kind).sort((a, b) => (now[b.id] || 0) - (now[a.id] || 0) || (all[b.id] || 0) - (all[a.id] || 0)).slice(0, 6);
+  return `<span class="card-covers">${top.map((x) => `<span class="cat-tile" style="--c:${col(x.color)}" title="${esc(x.name)}">${catIcon(x)}</span>`).join("")}</span>
+    <span class="card-name">${esc(t.name)}</span>
+    <span class="card-sub">${open < k ? `<b>${esc(mName(open))} da chiudere</b>` : esc(mName(k))}</span>`;
+}
+
+let payDate = "", payCat = "";
+// Filtri delle voci (valgono nel mese e in "Tutti i mesi"; restano mentre cambi mese): categorie, date dal/al, importo da/a, ordine.
+const FLT0 = { cats: [], from: "", to: "", min: "", max: "", sort: "dd", open: false };
+let flt = structuredClone(FLT0), catsOpen = false; // riquadro delle categorie: chiuso finché non lo apri
+app.addEventListener("toggle", (e) => { if (e.target.classList?.contains("cats-box")) catsOpen = e.target.open; }, true);
+const C_SORTS = { dd: "Data: più recenti", da: "Data: più vecchie", ad: "Importo: più alti", aa: "Importo: più bassi", az: "Nome A→Z" };
+const C_SORT_FN = { dd: (a, b) => b.date.localeCompare(a.date) || b.u - a.u, da: (a, b) => a.date.localeCompare(b.date) || a.u - b.u,
+  ad: (a, b) => b.amount - a.amount, aa: (a, b) => a.amount - b.amount, az: (a, b) => a.what.localeCompare(b.what, "it") };
+const fltCount = () => flt.cats.length + ["from", "to", "min", "max"].filter((k) => flt[k]).length;
+function renderConto() {
+  const t = tr();
+  if (!$("#conto")) {
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+        <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
+      <main class="wrap"><div class="tools">
+        <input class="search" id="cq" type="search" placeholder="Cerca…" aria-label="Cerca" value="${esc(q)}">
+        <button class="tonal" data-act="c-stats">Statistiche</button><button class="tonal" data-act="cats">Categorie</button>
+        <button class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button>
+      </div><div id="conto"></div></main>`;
+  }
+  $("#sync").innerHTML = syncHtml();
+  const k = view.month, all = k === "all", m = all ? {} : t.months[k] || {}, c = all ? null : monthCalc(t, k), ql = q.trim().toLowerCase();
+  const min = money(flt.min), max = money(flt.max);
+  // tutti i filtri tranne le categorie (le barre mostrano tutte le categorie con questi filtri)
+  const base = (all ? t.items : c.its).filter((i) => (!ql || `${i.what} ${catOf(t, i.cat).name}`.toLowerCase().includes(ql))
+    && (!flt.from || i.date >= flt.from) && (!flt.to || i.date <= flt.to) && !(i.amount < min) && !(i.amount > max));
+  const shown = base.filter((i) => !flt.cats.length || flt.cats.includes(i.cat)).sort(C_SORT_FN[flt.sort] || C_SORT_FN.dd);
+  const by = {};
+  for (const i of base) by[i.cat] = (by[i.cat] || 0) + i.amount;
+  const kind = (i) => catOf(t, i.cat).kind;
+  const out = sum(shown.filter((i) => !kind(i)).map((i) => i.amount)), inn = sum(shown.filter((i) => kind(i) === "in").map((i) => i.amount));
+  const row = (i) => {
+    const x = catOf(t, i.cat);
+    return `<li><button class="pay" data-act="pay-edit" data-id="${esc(i.id)}" style="--c:${col(x.color)}">
+      <span class="pay-d">${esc(showDate(i.date).slice(0, all ? 10 : 5))}</span>
+      <span class="pay-w"><b>${esc(i.what)}</b><small><span class="dot"></span>${esc(x.name)}${i.amm > 1 ? ` · ammortato in ${i.amm} mesi` : ""}</small></span>
+      <span class="pay-a ${x.kind === "in" ? "plus" : ""}">${x.kind === "in" ? "+" : ""}${euro(i.amount)}</span></button></li>`;
+  };
+  if (!payDate || (!all && !payDate.startsWith(k))) payDate = all || k === nowMonth() ? ymd() : `${k}-01`;
+  const older = contoStart(t);
+  const cats = [...t.cats, ...Object.keys(by).filter((id) => !t.cats.some((x) => x.id === id)).map((id) => catOf(t, id))]
+    .filter((x) => by[x.id] || (!all && x.goal) || flt.cats.includes(x.id));
+  const top = Math.max(1, ...cats.map((x) => Math.max(by[x.id] || 0, all ? 0 : x.goal || 0)));
+  const whats = [...new Map(t.items.map((i) => [i.what.toLowerCase(), i.what])).values()].slice(-500);
+  const n = fltCount(), spentAll = sum(t.items.map((i) => ({ in: -i.amount, out: 0 })[kind(i)] ?? i.amount)), incAll = sum(Object.values(t.months).map((x) => +x.inc || 0));
+  const LIMIT = 1000; // shortcut: oltre 1000 voci la lista mostra solo le prime (con i filtri si trovano le altre); se lo storico cresce molto, aggiungere "Mostra altre"
+  $("#conto").innerHTML = `<div class="tools"><div class="seg" role="group" aria-label="Vista">
+        <button class="${all ? "" : "on"}" aria-pressed="${!all}" data-act="m-go" data-v="${all ? contoStart(t) : k}">Un mese</button>
+        <button class="${all ? "on" : ""}" aria-pressed="${all}" data-act="m-go" data-v="all">Tutti i mesi</button></div>
+      <button class="fchip ${flt.open || n ? "on" : ""}" aria-expanded="${flt.open}" data-act="f-open">Filtri${n ? ` (${n})` : ""}</button></div>
+    ${flt.open ? `<div class="filters-box">
+      <label class="f"><span>Dal</span><input type="date" data-f="from" value="${esc(flt.from)}"></label>
+      <label class="f"><span>Al</span><input type="date" data-f="to" value="${esc(flt.to)}"></label>
+      <label class="f"><span>Importo da €</span><input data-f="min" inputmode="decimal" value="${esc(flt.min)}" autocomplete="off"></label>
+      <label class="f"><span>Importo fino a €</span><input data-f="max" inputmode="decimal" value="${esc(flt.max)}" autocomplete="off"></label>
+      <label class="f"><span>Ordina</span><select data-f="sort">${Object.entries(C_SORTS).map(([v, s]) => `<option value="${v}" ${flt.sort === v ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+      <div class="fchips f-cats">${t.cats.map((x) => `<button type="button" class="fchip ${flt.cats.includes(x.id) ? "on" : ""}" aria-pressed="${flt.cats.includes(x.id)}"
+        data-act="c-filter" data-v="${esc(x.id)}" style="--c:${col(x.color)}"><span class="dot"></span>${esc(x.name)}</button>`).join("")}</div>
+      <div class="actions"><span class="grow"></span>${n || flt.sort !== "dd" ? `<button type="button" class="text small" data-act="f-clear">Togli i filtri</button>` : ""}</div></div>` : ""}
+    ${all ? `<div class="month-nav"><h2><button class="month-pick" data-act="months" aria-label="Scegli il mese">Tutti i mesi ▾</button></h2></div>
+      <div class="kpis"><div class="kpi"><b>${euro(spentAll)}</b><span>spese in tutto</span></div><div class="kpi"><b>${euro(incAll)}</b><span>stipendi / entrate</span></div>
+        <div class="kpi ${incAll - spentAll < 0 ? "neg" : ""}"><b>${euro(incAll - spentAll)}</b><span>risparmiato</span></div></div>`
+    : `<div class="month-nav">
+      <button class="icon-btn" data-act="m-go" data-v="${mAdd(k, -1)}" aria-label="Mese prima">‹</button>
+      <h2><button class="month-pick" data-act="months" aria-label="Scegli il mese">${esc(mName(k))} ▾</button>${m.closed ? ` <span class="chip">✓ chiuso</span>` : ""}</h2>
+      <button class="icon-btn" data-act="m-go" data-v="${mAdd(k, 1)}" aria-label="Mese dopo">›</button></div>
+    ${older < k ? `<p class="notice">${esc(mName(older))} non è ancora chiuso. <button class="text small" data-act="m-go" data-v="${older}">Vai a ${esc(mName(older))}</button></p>` : ""}
+    ${k !== nowMonth() && older >= k ? `<p class="notice">Stai guardando ${esc(mName(k))}. <button class="text small" data-act="m-go" data-v="${nowMonth()}">Torna a ${esc(mName(nowMonth()))}</button></p>` : ""}
+    <div class="kpis">
+      <div class="kpi"><b>${euro(c.spent)}</b><span>spese del mese</span></div>
+      <label class="kpi"><input id="m-inc" class="kpi-in" inputmode="decimal" autocomplete="off" value="${esc(moneyIn(m.inc))}" placeholder="0,00 €"><span>stipendio / entrate ✎</span></label>
+      <div class="kpi ${c.saved < 0 ? "neg" : ""}"><b>${euro(c.saved)}</b><span>risparmiato${t.saveGoal ? ` (obiettivo ${euro(t.saveGoal)})` : ""}</span></div>
+      ${c.amm ? `<div class="kpi"><b>${euro(c.pot)}</b><span>risparmio potenziale (+${euro(c.amm)} ammortati)</span></div>` : ""}
+    </div>`}
+    <form id="pay-add" class="pay-add">
+      <label class="f what"><span>Cosa</span><input id="pa-what" data-list="whats" autocomplete="off" placeholder="es. Spesa"></label>
+      <label class="f"><span>Importo €</span><input id="pa-amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      <label class="f"><span>Data</span><input id="pa-date" type="date" value="${esc(payDate)}"></label>
+      <label class="f cat"><span>Categoria</span><select id="pa-cat">${catOptions(t, payCat)}</select></label>
+      <button class="filled">+ Aggiungi</button>
+      <datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join("")}</datalist></form>
+    <details class="cats-box" ${catsOpen ? "open" : ""}><summary>Categorie (${cats.length})${flt.cats.length ? ` · ${flt.cats.map((id) => esc(catOf(t, id).name)).join(", ")}` : ""}</summary>
+    <div class="cats">${cats.map((x) => {
+      const v = by[x.id] || 0, goal = all ? 0 : x.goal, on = flt.cats.includes(x.id);
+      return `<button class="catbar ${on ? "on" : ""} ${goal && v > goal ? "over" : ""}" data-act="c-filter" data-v="${esc(x.id)}" aria-pressed="${on}" style="--c:${col(x.color)}">
+        <span><span class="dot"></span>${esc(x.name)}${x.kind ? ` <small>(${CAT_KINDS[x.kind]?.toLowerCase()})</small>` : ""}</span>
+        <span class="cb-v">${euro(v)}${goal ? `<small> / ${euro(goal)}</small>` : ""}</span>
+        <span class="cb-bar"><i style="width:${(Math.max(0, v) / top) * 100}%"></i>${goal ? `<s style="left:${(goal / top) * 100}%"></s>` : ""}</span></button>`;
+    }).join("")}</div></details>
+    <h3 class="pays-h">${shown.length} voci · ${euro(out)} spese${inn ? ` · +${euro(inn)} entrate` : ""}
+      ${n ? `<button class="text small" data-act="f-clear">Togli i filtri</button>` : ""}
+      ${ql && !all ? `<button class="text small" data-act="m-go" data-v="all">Cerca in tutti i mesi</button>` : ""}</h3>
+    <ol class="pays ${all ? "years" : ""}">${shown.slice(0, LIMIT).map(row).join("") || `<li class="sub">Nessuna voce${n || ql ? " con questi filtri" : all ? "" : ` in ${esc(mName(k))}`}.</li>`}</ol>
+    ${shown.length > LIMIT ? `<p class="sub">Mostrate le prime ${LIMIT}: usa i filtri per trovare le altre.</p>` : ""}
+    ${all ? "" : `<div class="actions month-end">${m.closed ? `<span class="sub">Mese chiuso: puoi comunque modificare le voci.</span><span class="grow"></span><button class="tonal" data-act="m-open">Riapri il mese</button>`
+      : `<span class="sub">Quando hai inserito tutto (e lo stipendio) chiudi il mese.</span><span class="grow"></span><button class="filled" data-act="m-close">✓ Chiudi ${esc(mName(k))}</button>`}</div>`}`;
+}
+app.addEventListener("submit", (e) => {
+  if (e.target.id !== "pay-add") return;
+  e.preventDefault();
+  const t = tr(), what = $("#pa-what").value.trim(), amount = money($("#pa-amount").value), date = $("#pa-date").value, cat = $("#pa-cat").value;
+  if (!what || Number.isNaN(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return ask("Scrivi cosa, l'importo (es. 12,50) e la data.", { cancel: null });
+  t.items.push({ id: uid(), what, amount, date, cat, u: Date.now() });
+  payDate = date; payCat = cat;
+  persist(); render();
+  toast(view.month === "all" || date.startsWith(view.month) ? "Aggiunto ✓" : `Aggiunto in ${mName(date.slice(0, 7))} ✓`);
+  if (matchMedia("(pointer: fine)").matches) $("#pa-what").focus(); // sul PC si scrive subito la prossima; sul telefono niente tastiera da sola
+});
+app.addEventListener("input", (e) => {
+  if (e.target.id === "cq") { q = e.target.value; renderConto(); }
+  if (e.target.id === "pa-what") { // nome già usato → la sua ultima categoria
+    const v = e.target.value.trim().toLowerCase(), hit = v && tr().items.findLast((i) => i.what.toLowerCase() === v);
+    if (hit && tr().cats.some((c) => c.id === hit.cat)) $("#pa-cat").value = hit.cat;
+  }
+});
+app.addEventListener("change", (e) => {
+  const f = e.target.dataset.f;
+  if (f) { flt[f] = e.target.value; return renderConto(); }
+  if (e.target.id !== "m-inc") return;
+  const t = tr(), v = e.target.value.trim() ? money(e.target.value) : 0;
+  if (Number.isNaN(v)) return ask("Scrivi lo stipendio come numero, es. 1815 o 1815,50.", { cancel: null });
+  t.months[view.month] = { ...t.months[view.month], inc: v, u: Date.now() };
+  persist(); render();
+});
+
+let pdraft = null;
+function renderPay() {
+  const p = pdraft;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Voce</h2>
+    <label class="f"><span>Cosa</span><input data-p="what" value="${esc(p.what)}" autocomplete="off"></label>
+    <div class="grid2"><label class="f"><span>Importo €</span><input data-p="amount" inputmode="decimal" value="${esc(moneyIn(p.amount))}" autocomplete="off"></label>
+      <label class="f"><span>Data</span><input type="date" data-p="date" value="${esc(p.date)}"></label></div>
+    <div class="grid2"><label class="f"><span>Categoria</span><select data-p="cat">${catOptions(tr(), p.cat)}</select></label>
+      <label class="f"><span>Ammortamento (mesi)</span><input data-p="amm" inputmode="numeric" value="${esc(p.amm || "")}" placeholder="no" autocomplete="off"></label></div>
+    <p>Ammortamento: una spesa che vale per più mesi (es. abbonamento del bus di 3 mesi, scrivi 3). Nel "risparmio potenziale" del mese conta solo la sua parte di un mese.</p>
+    <div class="actions"><button type="button" class="text danger" data-act="pay-del">Elimina</button><span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="pay-save">Salva</button></div></form>`;
+}
+dlg.addEventListener("input", (e) => { const k = e.target.dataset.p; if (k && pdraft) pdraft[k] = e.target.value; });
+dlg.addEventListener("change", (e) => { // periodo personalizzato delle statistiche
+  const k = e.target.dataset.sf;
+  if (!k || !/^\d{4}-\d{2}$/.test(e.target.value)) return;
+  if (k === "from") statFrom = e.target.value; else statTo = e.target.value;
+  renderContoStats();
+});
+
+function renderCats() {
+  const t = tr(), n = (id) => t.items.filter((i) => i.cat === id).length;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Categorie</h2>
+    <p>Colore, nome e obiettivo al mese (vuoto = nessuno). Tipo: <b>Entrata</b> = soldi che arrivano (vendite, rimborsi): si tolgono dalle spese; <b>Fuori dal totale</b> = non conta (es. pagamenti che poi ti rimborsano).
+      Per <b>unire</b> due categorie scegli in "Unisci in…" dove spostare le voci: salvando, questa sparisce. Una categoria vuota si toglie con ×.</p>
+    ${tdraft.map((x, i) => `<div class="tier-edit cat-edit"><input type="color" value="${col(x.color)}" data-t="${i}.color" aria-label="Colore">
+        <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="es. Palestra">
+        <input class="num goal" inputmode="decimal" value="${esc(moneyIn(x.goal))}" data-t="${i}.goal" placeholder="Obiettivo €/mese" title="Obiettivo al mese (€)" aria-label="Obiettivo al mese">
+        <select class="num kind" data-t="${i}.kind" aria-label="Tipo">${Object.entries(CAT_KINDS).map(([v, s]) => `<option value="${v}" ${(x.kind || "") === v ? "selected" : ""}>${s}</option>`).join("")}</select>
+        <select class="num into" data-t="${i}.into" aria-label="Unisci in"><option value="">Unisci in…</option>${tdraft.filter((y) => y !== x).map((y) =>
+          `<option value="${esc(y.id)}" ${x.into === y.id ? "selected" : ""}>${esc(y.name || "senza nome")}</option>`).join("")}</select>
+        <span class="sub">${n(x.id)} voci</span>
+        <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="Su" ${i ? "" : "disabled"}>↑</button>
+        <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="1" aria-label="Giù" ${i < tdraft.length - 1 ? "" : "disabled"}>↓</button>
+        <button type="button" class="x" data-act="cat-del" data-i="${i}" aria-label="Togli" ${n(x.id) ? `disabled title="Ha delle voci: uniscila a un'altra"` : ""}>×</button></div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="cat-add">+ Nuova categoria</button></div>
+    <label class="f"><span>Obiettivo di risparmio al mese (€)</span><input id="save-goal" inputmode="decimal" value="${esc(moneyIn(t.saveGoal))}" autocomplete="off"></label>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
+      <button type="button" class="filled" data-act="cats-save">Salva</button></div></form>`;
+}
+
+// Tutti i mesi, per anno: quelli con voci o stipendio (e questo) si possono aprire.
+function renderMonths() {
+  const t = tr(), has = new Set([...t.items.map((i) => i.date.slice(0, 7)), ...Object.keys(t.months).filter((k) => t.months[k].inc), nowMonth()]);
+  const years = [...new Set([...has].map((k) => k.slice(0, 4)))].sort().reverse();
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Scegli il mese</h2>
+    <div><button type="button" class="fchip ${view.month === "all" ? "on" : ""}" data-act="m-go" data-v="all">Tutti i mesi</button></div>
+    ${years.map((y) => `<h3>${y}</h3><div class="month-grid">${MESI.map((n, i) => {
+      const k = `${y}-${pad2(i + 1)}`, closed = t.months[k]?.closed;
+      return `<button type="button" class="fchip ${k === view.month ? "on" : ""}" data-act="m-go" data-v="${k}" ${has.has(k) ? "" : "disabled"}>
+        ${n}${closed ? " ✓" : has.has(k) && k < nowMonth() ? " •" : ""}</button>`;
+    }).join("")}</div>`).join("")}
+    <p>✓ = mese chiuso · • = da chiudere</p>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Chiudi</button></div></form>`;
+}
+
+// Periodo delle statistiche: "all" = tutto lo storico, "AAAA" = un anno, "per" = dal mese statFrom al mese statTo.
+let statSel = "", statFrom = "", statTo = "";
+const monthRange = (a, b) => { const r = []; for (let k = a; k <= b && r.length < 1200; k = mAdd(k, 1)) r.push(k); return r; };
+function renderContoStats() {
+  const t = tr(), cur = view.month === "all" ? nowMonth() : view.month;
+  const data = [...new Set([...t.items.map((i) => i.date.slice(0, 7)), ...Object.keys(t.months).filter((k) => t.months[k].inc)])].sort();
+  const first = data[0] || nowMonth(), last = [data.at(-1) || "", nowMonth()].sort().pop();
+  const sel = statSel || cur.slice(0, 4);
+  statFrom ||= mAdd(nowMonth(), -5); statTo ||= nowMonth();
+  const [pa, pb] = [statFrom, statTo].sort();
+  const years = [...new Set([...data.map((k) => k.slice(0, 4)), cur.slice(0, 4)])].sort();
+  const keys = sel === "all" ? monthRange(first, last) : sel === "per" ? monthRange(pa, pb) : monthRange(`${sel}-01`, `${sel}-12`);
+  const what = sel === "all" ? "in tutto" : sel === "per" ? `da ${mName(pa)} a ${mName(pb)}` : `nel ${sel}`;
+  const cols = keys.map((k) => ({ k, c: monthCalc(t, k) })).filter(({ c }) => c.its.length || c.inc);
+  const many = new Set(cols.map(({ k }) => k.slice(0, 4))).size > 1; // più anni: il mese si scrive con l'anno (Gen 26)
+  const y = what;
+  const avg = (v) => { v = v.filter((x) => Math.abs(x) > 0.004); return v.length ? sum(v) / v.length : 0; }; // come MEDIA.SE del foglio: i mesi a zero non contano
+  const cell = (v) => `<td class="n">${Math.abs(v) > 0.004 ? euro(v) : ""}</td>`;
+  const line = (name, vals, extra = "", cls = "") => `<tr class="${cls}"><td>${name}</td>${vals.map(cell).join("")}${cell(avg(vals))}<td class="n">${extra}</td></tr>`;
+  const ids = [...t.cats.map((x) => x.id), ...new Set(cols.flatMap(({ c }) => Object.keys(c.by)).filter((id) => !t.cats.some((x) => x.id === id)))];
+  const year = Object.fromEntries(ids.map((id) => [id, sum(cols.map(({ c }) => c.by[id] || 0))]));
+  const share = ids.map((id) => catOf(t, id)).filter((x) => !x.kind && year[x.id] > 0).sort((a, b) => year[b.id] - year[a.id]);
+  const spent = sum(cols.map(({ c }) => c.spent)), top = Math.max(1, ...share.map((x) => year[x.id]));
+  const kpi = (v, s) => `<div class="kpi"><b>${v}</b><span>${s}</span></div>`;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Statistiche</h2>
+    <div class="fchips" role="group" aria-label="Periodo">${[["all", "Tutto"], ...years.map((v) => [v, v]), ["per", "Periodo…"]].map(([v, n]) =>
+      `<button type="button" class="fchip ${v === sel ? "on" : ""}" aria-pressed="${v === sel}" data-act="cs-year" data-v="${v}">${n}</button>`).join("")}</div>
+    ${sel === "per" ? `<div class="grid2"><label class="f"><span>Dal mese</span><input type="month" data-sf="from" value="${esc(statFrom)}" min="${first}" max="${last}"></label>
+      <label class="f"><span>Al mese</span><input type="month" data-sf="to" value="${esc(statTo)}" min="${first}" max="${last}"></label></div>` : ""}
+    ${cols.length ? `<div class="kpis">${kpi(euro(spent), `spese ${esc(y)}`)}${kpi(euro(sum(cols.map(({ c }) => c.inc))), "stipendio / entrate")}
+      ${kpi(euro(sum(cols.map(({ c }) => c.saved))), "risparmiato")}${kpi(euro(avg(cols.map(({ c }) => c.spent))), "spese medie al mese")}</div>
+    <h3>Dove vanno i soldi</h3>
+    <div class="cats share">${share.map((x) => `<div class="catbar" style="--c:${col(x.color)}"><span><span class="dot"></span>${esc(x.name)}</span>
+      <span class="cb-v">${euro(year[x.id])}<small> · ${Math.round((year[x.id] / spent) * 100)}%</small></span>
+      <span class="cb-bar"><i style="width:${(year[x.id] / top) * 100}%"></i></span></div>`).join("")}</div>
+    <h3>Mese per mese</h3><p>Tocca un mese per aprirlo.</p>
+    <div class="tscroll"><table><thead><tr><th>Categoria</th>${cols.map(({ k }) => `<th class="n"><button type="button" class="text small" data-act="m-go" data-v="${k}">${MESI[+k.slice(5) - 1].slice(0, 3)}${many ? " " + k.slice(2, 4) : ""}${t.months[k]?.closed ? " ✓" : ""}</button></th>`).join("")}
+      <th class="n">Media</th><th class="n">Obiettivo</th></tr></thead><tbody>
+      ${ids.map((id) => catOf(t, id)).map((x) => line(`<span class="dot" style="background:${col(x.color)}"></span>${esc(x.name)}`, cols.map(({ c }) => c.by[x.id] || 0), x.goal ? euro(x.goal) : "")).join("")}
+      ${line("Totale spese", cols.map(({ c }) => c.spent), "", "sum first")}${line("Stipendio / entrate", cols.map(({ c }) => c.inc), "", "sum")}
+      ${line("Risparmiato", cols.map(({ c }) => c.saved), t.saveGoal ? euro(t.saveGoal) : "", "sum")}
+      ${line("Ammortati", cols.map(({ c }) => c.amm))}${line("Risparmio potenziale", cols.map(({ c }) => c.pot), "", "sum")}</tbody></table></div>`
+      : `<p>Nessuna voce ${esc(y)}.</p>`}
+    <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+}
+
+Object.assign(act, {
+  "m-go"(b) {
+    view.month = b.dataset.v;
+    if (dlg.open) dlg.close();
+    renderConto(); scrollTo(0, 0);
+  },
+  "c-filter"(b) { const v = b.dataset.v; flt.cats = flt.cats.includes(v) ? flt.cats.filter((x) => x !== v) : [...flt.cats, v]; renderConto(); },
+  "f-open"() { flt.open = !flt.open; renderConto(); },
+  "f-clear"() { flt = { ...structuredClone(FLT0), open: flt.open }; renderConto(); },
+  async "m-close"() {
+    const t = tr(), k = view.month;
+    if (!t.months[k]?.inc && !(await ask(`Non hai scritto lo stipendio di ${mName(k)}. Chiudere lo stesso?`, { ok: "Chiudi il mese" }))) return;
+    t.months[k] = { ...t.months[k], closed: true, u: Date.now() };
+    const next = contoStart(t);
+    view.month = next !== k ? next : mAdd(k, 1);
+    persist(); render(); scrollTo(0, 0);
+    toast(`${mName(k)} chiuso ✓`);
+  },
+  "m-open"() { const t = tr(); t.months[view.month] = { ...t.months[view.month], closed: false, u: Date.now() }; persist(); render(); },
+  "pay-edit"(b) { pdraft = structuredClone(tr().items.find((i) => i.id === b.dataset.id)); renderPay(); dlg.showModal(); },
+  "pay-save"() {
+    const t = tr(), p = pdraft, amount = money(p.amount), amm = Math.round(+String(p.amm || 0).replace(",", ".") || 0);
+    if (!p.what.trim() || Number.isNaN(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(p.date)) return ask("Scrivi cosa, l'importo (es. 12,50) e la data.", { cancel: null });
+    const it = { id: p.id, what: p.what.trim(), amount, date: p.date, cat: p.cat, u: Date.now() };
+    if (amm > 1) it.amm = amm;
+    t.items = t.items.filter((i) => i.id !== p.id).concat(it);
+    persist(); dlg.close(); render(); toast("Salvato ✓");
+  },
+  async "pay-del"() {
+    if (!(await ask(`Eliminare "${pdraft.what}" (${euro(money(pdraft.amount))})?`, { ok: "Elimina" }))) return;
+    const t = tr();
+    t.items = t.items.filter((i) => i.id !== pdraft.id); t.deleted[pdraft.id] = Date.now();
+    persist(); dlg.close(); render();
+  },
+  cats() { tdraft = structuredClone(tr().cats); renderCats(); dlg.showModal(); },
+  "cat-add"() { tdraft.push({ id: uid(), name: "", color: CONTO_CATS[tdraft.length % CONTO_CATS.length][2], goal: 0, kind: "" }); renderCats(); },
+  "cat-move"(b) { const i = +b.dataset.i, j = i + +b.dataset.d; [tdraft[i], tdraft[j]] = [tdraft[j], tdraft[i]]; renderCats(); },
+  "cat-del"(b) { tdraft.splice(b.dataset.i, 1); renderCats(); },
+  "cats-save"() {
+    const t = tr(), now = Date.now(), keep = tdraft.filter((x) => !x.into);
+    const final = (id) => { for (let n = 0; n < 99; n++) { const x = tdraft.find((y) => y.id === id); if (!x?.into) return id; id = x.into; } return id; };
+    if (tdraft.some((x) => x.into && !keep.some((y) => y.id === final(x.id)))) return ask("Due categorie si uniscono l'una nell'altra: scegline una che resta.", { cancel: null });
+    if (keep.some((x) => !x.name.trim())) return ask("Dai un nome a ogni categoria.", { cancel: null });
+    for (const i of t.items) { const f = final(i.cat); if (f !== i.cat) { i.cat = f; i.u = now; } }
+    t.cats = keep.map((x) => ({ id: x.id, name: x.name.trim(), color: col(x.color), goal: money(x.goal) || 0, kind: CAT_KINDS[x.kind] ? x.kind : "" }));
+    t.saveGoal = money($("#save-goal").value) || 0; t.catsU = now;
+    persist(); dlg.close(); render();
+  },
+  "c-stats"() { statSel = view.month === "all" ? "all" : ""; renderContoStats(); dlg.className = "wide"; dlg.showModal(); },
+  "cs-year"(b) { statSel = b.dataset.v; renderContoStats(); },
+  months() { renderMonths(); dlg.showModal(); },
+});
+
 document.addEventListener("click", (e) => {
   const a = e.target.closest('a[target="_blank"]');
   if (a && malHere()) { e.preventDefault(); return openWeb(a.href); }
@@ -1085,6 +1474,55 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("auxclick", (e) => { const a = e.target.closest('a[target="_blank"]'); if (a && malHere() && e.button === 1) { e.preventDefault(); openWeb(a.href); } });
 // Tasto destro: sui collegamenti un menù nello stile dell'app; nel programma del PC niente menù di Edge (tranne nei campi e sul testo scelto).
+/* Suggerimenti dei campi di testo (data-list="id di un <datalist>"): il menù del browser non si può colorare,
+   quindi lo disegna l'app nel suo stile. Frecce ↑↓, Invio per scegliere, Esc per chiudere. Un list="…" diventa data-list da solo. */
+const sug = Object.assign(document.createElement("div"), { className: "suggest", popover: "manual", role: "listbox" });
+let sugIn = null, sugAt = -1, sugPicking = false;
+const sugOpen = () => sug.matches(":popover-open");
+function sugHide() { if (sugOpen()) sug.hidePopover(); sugIn = null; sugAt = -1; }
+function sugShow(inp) {
+  const v = inp.value.trim().toLowerCase(), dl = document.getElementById(inp.dataset.list);
+  const opts = dl ? [...new Set([...dl.options].map((o) => o.value))].filter((o) => o && o.toLowerCase() !== v && (!v || o.toLowerCase().includes(v))).slice(0, 8) : [];
+  if (!opts.length) return sugHide();
+  sugIn = inp; sugAt = -1;
+  sug.innerHTML = opts.map((o, i) => `<button type="button" role="option" tabindex="-1" data-i="${i}">${esc(o)}</button>`).join("");
+  const host = inp.closest("dialog[open]") ?? document.body; // dentro la finestra aperta, se no non si può toccare
+  if (sug.parentElement !== host) { if (sugOpen()) sug.hidePopover(); host.append(sug); }
+  if (!sugOpen()) sug.showPopover();
+  const r = inp.getBoundingClientRect(), below = innerHeight - r.bottom >= sug.offsetHeight + 8 || r.top < sug.offsetHeight + 8;
+  sug.style.minWidth = r.width + "px";
+  sug.style.left = Math.max(8, Math.min(r.left, innerWidth - sug.offsetWidth - 8)) + "px";
+  sug.style.top = (below ? r.bottom + 4 : r.top - sug.offsetHeight - 4) + "px";
+}
+function sugPick(i) {
+  const b = sug.children[i], inp = sugIn;
+  if (!b || !inp) return;
+  inp.value = b.textContent; sugHide();
+  sugPicking = true; // l'evento "input" del valore scelto non riapre i suggerimenti
+  inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true }));
+  sugPicking = false;
+}
+sug.addEventListener("pointerdown", (e) => e.preventDefault()); // il fuoco resta nel campo
+sug.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) sugPick(+b.dataset.i); });
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t.matches?.("input[list]")) { t.dataset.list = t.getAttribute("list"); t.removeAttribute("list"); }
+  if (t.dataset?.list) { t.setAttribute("aria-autocomplete", "list"); sugShow(t); }
+});
+document.addEventListener("focusout", (e) => { if (e.target === sugIn) sugHide(); });
+document.addEventListener("input", (e) => { if (e.target.dataset?.list && !sugPicking) sugShow(e.target); });
+document.addEventListener("keydown", (e) => {
+  if (e.target !== sugIn || !sugOpen()) return;
+  const n = sug.children.length;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sugAt = (sugAt + (e.key === "ArrowDown" ? 1 : n - 1 + (sugAt < 0))) % n; }
+  else if (e.key === "Enter" && sugAt >= 0) { e.preventDefault(); return sugPick(sugAt); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return sugHide(); }
+  else return;
+  [...sug.children].forEach((b, i) => { b.classList.toggle("on", i === sugAt); b.setAttribute("aria-selected", i === sugAt); });
+  sug.children[sugAt]?.scrollIntoView({ block: "nearest" });
+}, true);
+addEventListener("scroll", () => sugIn && sugShow(sugIn), true);
+addEventListener("resize", () => sugIn && sugShow(sugIn));
 const ctx = Object.assign(document.createElement("div"), { className: "ctxmenu", popover: "auto" });
 document.addEventListener("contextmenu", (e) => {
   const a = e.target.closest('a[href^="https://"]');
@@ -1104,7 +1542,315 @@ ctx.addEventListener("click", (e) => {
   if (b.dataset.ctx === "open") openWeb(ctx.dataset.url); else navigator.clipboard?.writeText(ctx.dataset.url);
 });
 app.addEventListener("input", (e) => { if (e.target.id === "q") { q = e.target.value; renderTracker(); } });
-dlg.addEventListener("close", () => { draft = null; tdraft = null; });
+dlg.addEventListener("close", () => { draft = null; tdraft = null; pdraft = null; dlg.className = ""; });
+
+/* ---------- Cose da fare: semplice checklist ----------
+   Tracker type "todo": items:[{id,text,done,due:"AAAA-MM-GG"|"",wait,c (creata, ms),u}] + deleted (come le serie: vince u più recente). */
+const todoSort = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.c || 0) - (b.c || 0);
+function todoCard(t) {
+  const open = t.items.filter((i) => !i.done).sort(todoSort), late = open.filter((i) => i.due && i.due < ymd()).length;
+  return `<span class="todo-peek">${open.slice(0, 3).map((i) => `<span>☐ ${esc(i.text)}</span>`).join("") || "<span>Tutto fatto ✓</span>"}</span>
+    <span class="card-name">${esc(t.name)}</span>
+    <span class="card-sub">${open.length} da fare${late ? ` · <b>${late} ${late === 1 ? "scaduta" : "scadute"}</b>` : ""}</span>`;
+}
+let odraft = null;
+function renderTodo() {
+  const t = tr();
+  if (!$("#todo")) {
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+        <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
+      <main class="wrap"><form id="todo-add" class="todo-add" autocomplete="off">
+        <input id="td-text" class="search" placeholder="Cosa devi fare…" aria-label="Cosa devi fare"><button class="filled">+ Aggiungi</button>
+        <button type="button" class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></form>
+      <div id="todo"></div></main>`;
+  }
+  $("#sync").innerHTML = syncHtml();
+  const open = t.items.filter((i) => !i.done).sort(todoSort), done = t.items.filter((i) => i.done).sort((a, b) => b.u - a.u);
+  const row = (i) => `<li class="todo-row"><button class="td-check ${i.done ? "on" : ""}" data-act="td-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.done}"
+      aria-label="${i.done ? "Da rifare" : "Fatto"}: ${esc(i.text)}">✓</button>
+    <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${esc(i.text)}</b>${i.due || i.wait ? `<small>${[
+      i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button></li>`;
+  $("#todo").innerHTML = `<ol class="pays todo">${open.map(row).join("") || `<li class="sub">Niente da fare 🎉</li>`}</ol>
+    ${done.length ? `<details class="cats-box done-box"><summary>Fatte (${done.length})</summary><ol class="pays todo">${done.map(row).join("")}</ol>
+      <div class="actions"><span class="grow"></span><button class="text danger" data-act="td-clear">Togli le fatte</button></div></details>` : ""}`;
+}
+function renderTodoEdit() {
+  const o = odraft;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Cosa da fare</h2>
+    <label class="f"><span>Cosa</span><input data-o="text" value="${esc(o.text)}" autocomplete="off"></label>
+    <div class="grid2"><label class="f"><span>Entro (se c'è)</span><input type="date" data-o="due" value="${esc(o.due || "")}"></label>
+      <label class="f"><span>In attesa di</span><input data-o="wait" value="${esc(o.wait || "")}" placeholder="es. risposta del medico" autocomplete="off"></label></div>
+    <div class="actions"><button type="button" class="text danger" data-act="td-del">Elimina</button><span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="td-save">Salva</button></div></form>`;
+}
+dlg.addEventListener("input", (e) => { const k = e.target.dataset.o; if (k && odraft) odraft[k] = e.target.value; });
+app.addEventListener("submit", (e) => {
+  if (e.target.id !== "todo-add") return;
+  e.preventDefault();
+  const text = $("#td-text").value.trim();
+  if (!text) return;
+  const now = Date.now();
+  tr().items.push({ id: uid(), text, done: false, due: "", wait: "", c: now, u: now });
+  persist(); renderTodo(); toast("Aggiunta ✓");
+  $("#td-text").value = "";
+  if (matchMedia("(pointer: fine)").matches) $("#td-text").focus();
+});
+const todoDel = (t, ids) => { const now = Date.now(); for (const id of ids) t.deleted[id] = now; t.items = t.items.filter((i) => !ids.includes(i.id)); };
+Object.assign(act, {
+  "td-tog"(b) { const i = tr().items.find((x) => x.id === b.dataset.id); i.done = !i.done; i.u = Date.now(); persist(); renderTodo(); if (i.done) toast("Fatto ✓"); },
+  "td-edit"(b) { odraft = structuredClone(tr().items.find((x) => x.id === b.dataset.id)); renderTodoEdit(); dlg.showModal(); },
+  "td-save"() {
+    const t = tr(), i = t.items.find((x) => x.id === odraft.id);
+    if (!odraft.text.trim()) return ask("Scrivi cosa devi fare.", { cancel: null });
+    if (i) Object.assign(i, { text: odraft.text.trim(), due: odraft.due || "", wait: odraft.wait.trim(), u: Date.now() });
+    persist(); dlg.close(); renderTodo();
+  },
+  async "td-del"() {
+    if (!(await ask(`Eliminare "${odraft.text}"?`, { ok: "Elimina" }))) return;
+    todoDel(tr(), [odraft.id]); persist(); dlg.close(); renderTodo();
+  },
+  async "td-clear"() {
+    const ids = tr().items.filter((i) => i.done).map((i) => i.id);
+    if (!(await ask(`Togliere ${ids.length === 1 ? "la cosa fatta" : `le ${ids.length} cose fatte`} dall'elenco?`, { ok: "Togli" }))) return;
+    todoDel(tr(), ids); persist(); renderTodo();
+  },
+});
+
+/* ---------- Settimana: le abitudini giorno per giorno (foglio HABIT di Deh pefforza) e il riassunto di ogni settimana ----------
+   Tracker type "week": voci:[voce] + vociU (blocco unico, tutte modificabili; quelle di partenza in weekVoci), days:{"AAAA-MM-GG":{[id voce]: valore, u}},
+   weeks:{"lunedì AAAA-MM-GG":{note, tot:{[id voce]: totale importato dal riassunto}, u}}; l'unione va giorno per giorno e settimana per settimana (u).
+   voce = {id, name, icon, kind, opts, unit, avg, dir:""|"min" (almeno)|"max" (al massimo), goal, mid (giallo fino a)}; valore del giorno per kind:
+   "x" spunta: true, oppure con opts (più pulsanti) l'elenco delle scelte toccate → conta i giorni / le scelte;
+   "n" numero: si somma (avg: media dei giorni scritti); "pasti": {pasto: voto 1–5} → sgarri = pasti da 4 + 2 × pasti da 5 (come nel foglio). */
+// Voci in forma di statistica (colore: good verde, mid giallo, bad rosso; atLeast: nella settimana in corso non è ancora rosso)
+const wStats = (t) => t.voci.map((v) => ({ id: v.id, name: v.name, icon: v.icon, atLeast: v.dir === "min",
+  label: v.kind === "pasti" ? `${v.name} (sgarri)` : v.name, unit: v.kind === "n" ? (v.unit ? " " + v.unit : "") + (v.avg ? "/g" : "") : "",
+  lvl: !v.dir || v.goal == null ? null : (x) => { const ok = (lim) => (v.dir === "min" ? x >= lim : x <= lim); return ok(v.goal) ? "good" : v.mid != null && ok(v.mid) ? "mid" : "bad"; } }));
+const dayAdd = (d, n) => { const [y, m, g] = d.split("-").map(Number); return ymd(new Date(y, m - 1, g + n)); };
+const dayIdx = (d) => { const [y, m, g] = d.split("-").map(Number); return (new Date(y, m - 1, g).getDay() + 6) % 7; }; // 0 = lunedì
+const mondayOf = (d) => dayAdd(d, -dayIdx(d));
+const GIORNI = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+const MESI_C = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+const dShort = (d) => `${+d.slice(8)} ${MESI_C[+d.slice(5, 7) - 1]}`;
+const weekName = (k) => { const e = dayAdd(k, 6); return `${+k.slice(8)}${k.slice(5, 7) === e.slice(5, 7) ? "" : " " + MESI_C[+k.slice(5, 7) - 1]}–${dShort(e)} ${e.slice(0, 4)}`; };
+const filled = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === "object" ? Object.values(v).some(Boolean) : !!v);
+const dayHas = (x) => !!x && Object.entries(x).some(([k, v]) => k !== "u" && filled(v));
+const nIt = (v) => (Math.round(v * 10) / 10).toLocaleString("it-IT");
+function weekCalc(t, k) {
+  const ds = [0, 1, 2, 3, 4, 5, 6].map((i) => t.days[dayAdd(k, i)]).filter(dayHas);
+  if (!ds.length) return t.weeks[k]?.tot ? { ...t.weeks[k].tot, old: true } : null; // settimane del riassunto: solo i totali
+  return Object.fromEntries(t.voci.map((v) => {
+    const vals = ds.map((x) => x[v.id]);
+    if (v.kind === "pasti") return [v.id, sum(vals.flatMap((p) => Object.values(p && typeof p === "object" && !Array.isArray(p) ? p : {}).map((n) => (n === 5 ? 2 : n === 4 ? 1 : 0))))];
+    if (v.kind === "x") return [v.id, sum(vals.map((x) => (Array.isArray(x) ? x.length : filled(x) ? 1 : 0)))];
+    const ns = vals.map((x) => +x || 0);
+    if (!v.avg) return [v.id, sum(ns)];
+    const pos = ns.filter((n) => n > 0);
+    return [v.id, pos.length ? Math.round(sum(pos) / pos.length) : null];
+  }));
+}
+const wLvl = (s, v, k) => (v == null || !s.lvl ? "" : s.atLeast && k === mondayOf(ymd()) && s.lvl(v) === "bad" ? "" : s.lvl(v));
+const wVal = (s, v) => (v == null ? "–" : nIt(v) + (s.unit || ""));
+function weekCard(t) {
+  const k = mondayOf(ymd()), c = weekCalc(t, k) || {}, sts = wStats(t).filter((s) => s.lvl), ok = sts.filter((s) => wLvl(s, c[s.id], k) === "good").length;
+  return `<span class="card-covers tight">${sts.map((s) => `<span class="cat-tile ${wLvl(s, c[s.id], k) || "none"}" title="${esc(s.label)}: ${esc(wVal(s, c[s.id]))}">${esc(s.icon)}</span>`).join("")}</span>
+    <span class="card-name">${esc(t.name)}</span>
+    <span class="card-sub">${esc(weekName(k))} · ${ok}/${sts.length} obiettivi</span>`;
+}
+// Tabella come il foglio HABIT: una riga per giorno, una colonna per pasto/scelta/voce, in fondo la riga dei totali della settimana
+function renderWeek() {
+  const t = tr();
+  if (!$("#week")) {
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+        <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
+      <main class="wrap"><div class="tools"><button class="tonal" data-act="w-hist">Storico</button><button class="tonal" data-act="w-voci">Voci</button>
+        <button class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></div><div id="week"></div></main>`;
+  }
+  $("#sync").innerHTML = syncHtml();
+  const sl = $("#week .tscroll")?.scrollLeft || 0; // la tabella resta dov'era dopo ogni tocco
+  const k = view.week, today = ymd(), cur = mondayOf(today), c = weekCalc(t, k) || {}, S = wStats(t);
+  const cols = t.voci.map((v) => ({ v, subs: v.kind === "pasti" || (v.kind === "x" && v.opts.length) ? v.opts : null }));
+  const unit = (v) => (v.kind === "n" && v.unit ? ` (${v.unit}${v.avg ? "/g" : ""})` : "");
+  const hd = (x) => esc(x).replace(/\//g, "/<wbr>"); // "Calcetto/padel" può andare a capo dopo la barra
+  const cell = (v, d, g, o) => {
+    const x = t.days[d] || {}, val = x[v.id], what = `${esc(g)}, ${esc(o ?? v.name)}`;
+    if (v.kind === "pasti") { const n = val && typeof val === "object" && !Array.isArray(val) ? val[o] : 0;
+      return `<td><button class="wcell ${n ? "v" + n : ""}" data-act="w-pick" data-d="${d}" data-id="${esc(v.id)}" data-m="${esc(o)}" aria-label="${what}: ${n || "vuoto"}">${n || ""}</button></td>`; }
+    if (v.kind === "x") { const on = o == null ? filled(val) : [].concat(val || []).includes(o);
+      return `<td><button class="wcell chk ${on ? "on" : ""}" aria-pressed="${on}" data-act="w-x" data-d="${d}" data-v="${esc(v.id)}"${o == null ? "" : ` data-o="${esc(o)}"`} aria-label="${what}">${on ? "✓" : ""}</button></td>`; }
+    return `<td><input class="wnum" data-w="${esc(v.id)}" data-d="${d}" inputmode="decimal" value="${typeof val === "number" && val ? nIt(val) : ""}" aria-label="${what}" autocomplete="off"></td>`;
+  };
+  $("#week").innerHTML = `<div class="month-nav">
+      <button class="icon-btn" data-act="w-go" data-v="${dayAdd(k, -7)}" aria-label="Settimana prima">‹</button>
+      <h2>${esc(weekName(k))}</h2>
+      <button class="icon-btn" data-act="w-go" data-v="${dayAdd(k, 7)}" aria-label="Settimana dopo">›</button></div>
+    ${k !== cur ? `<div class="notice"><span>${k < cur ? "Settimana passata." : "Settimana futura."}</span><span class="grow"></span><button class="text" data-act="w-go" data-v="${cur}">Vai a questa settimana</button></div>` : ""}
+    ${c.old ? `<div class="notice"><span>Dal riassunto: ci sono solo i totali. Se scrivi i giorni, contano quelli.</span></div>` : ""}
+    ${t.voci.length ? `<div class="wbox"><div class="tscroll"><table class="wtab">
+      <thead><tr><th class="wday" rowspan="2"></th>${cols.map(({ v, subs }) => (subs
+        ? `<th colspan="${subs.length}" class="grp">${esc(v.icon)} ${esc(v.name)}</th>`
+        : `<th rowspan="2">${esc(v.icon)}<br>${hd(v.name)}<br><small>${hd(unit(v).trim())}</small></th>`)).join("")}</tr>
+        <tr>${cols.flatMap(({ subs }) => (subs || []).map((o) => `<th>${hd(o)}</th>`)).join("")}</tr></thead>
+      <tbody>${GIORNI.map((g, i) => { const d = dayAdd(k, i), gl = `${g} ${+d.slice(8)}`;
+        return `<tr class="${d === today ? "today" : ""}"><th class="wday" scope="row">${gl}</th>${cols.flatMap(({ v, subs }) => (subs ? subs.map((o) => cell(v, d, gl, o)) : [cell(v, d, gl)])).join("")}</tr>`; }).join("")}</tbody>
+      <tfoot><tr class="wtot"><th class="wday" scope="row">Settimana</th>${cols.map(({ v, subs }, i) => `<td colspan="${subs ? subs.length : 1}" class="${wLvl(S[i], c[v.id], k)}"
+        title="${esc(S[i].label)}${S[i].lvl ? "" : " (senza obiettivo)"}">${c[v.id] == null ? "–" : nIt(c[v.id])}${v.kind === "pasti" ? " <small>sgarri</small>" : ""}</td>`).join("")}</tr></tfoot>
+    </table></div></div>
+    <p class="sub">Pasti: tocca la casella e scegli 1–2 bene · 3 così così · 4 sgarro · 5 sgarro grosso (conta doppio). Spunte: tocca per ✓. Numeri: scrivili nella casella.
+      Riga "Settimana": verde = obiettivo raggiunto, giallo = quasi, rosso = no.</p>`
+    : `<p class="notice">Nessuna voce: aggiungile da "Voci".</p>`}
+    <label class="f wnote"><span>Note della settimana</span><textarea data-w="note" rows="2" placeholder="es. infortunio, viaggio, compleanno…">${esc(t.weeks[k]?.note || "")}</textarea></label>`;
+  const ts = $("#week .tscroll");
+  if (ts) ts.scrollLeft = sl;
+}
+const setDay = (key, v, d) => { const t = tr(); t.days[d] = { ...t.days[d], [key]: v, u: Date.now() }; persist(); renderWeek(); };
+app.addEventListener("change", (e) => {
+  const key = e.target.dataset.w;
+  if (!key || tr()?.type !== "week") return;
+  if (key === "note") { const t = tr(); t.weeks[view.week] = { ...t.weeks[view.week], note: e.target.value.trim(), u: Date.now() }; persist(); return toast("Salvato ✓"); }
+  const v = e.target.value.trim() ? Math.round(+e.target.value.replace(",", ".") * 10) / 10 : 0;
+  if (!(v >= 0)) { e.target.value = ""; return ask("Scrivi un numero, es. 30 o 2,5.", { cancel: null }); }
+  const t = tr(), d = e.target.dataset.d;
+  t.days[d] = { ...t.days[d], [key]: v, u: Date.now() }; persist();
+  requestAnimationFrame(() => { // ridisegna dopo che il cursore è passato alla casella dopo (Tab), e ce lo rimette
+    const a = document.activeElement, w = a?.dataset?.w, ad = a?.dataset?.d;
+    renderWeek();
+    if (w && ad) $(`[data-w="${CSS.escape(w)}"][data-d="${ad}"]`)?.focus();
+  });
+});
+// Scelta del voto di un pasto: piccolo riquadro sotto la casella (si chiude con Esc o toccando fuori)
+const wpick = Object.assign(document.createElement("div"), { className: "ctxmenu wpick", popover: "auto" });
+wpick.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-n]");
+  if (!b) return;
+  wpick.hidePopover();
+  const { d, id, m } = wpick.dataset, old = tr().days[d]?.[id], p = old && typeof old === "object" && !Array.isArray(old) ? { ...old } : {};
+  if (+b.dataset.n) p[m] = +b.dataset.n; else delete p[m];
+  setDay(id, p, d);
+});
+function renderWeekHist() {
+  const t = tr(), S = wStats(t), g = view.wh || "w", cur = mondayOf(ymd());
+  const weeks = [...new Set([...Object.keys(t.weeks), ...Object.keys(t.days).map(mondayOf)])].sort().reverse().map((k) => [k, weekCalc(t, k)]).filter(([, c]) => c);
+  const avg = (cs, id) => { const v = cs.map((c) => c[id]).filter((x) => x != null); return v.length ? sum(v) / v.length : null; };
+  const avgAll = (cs) => Object.fromEntries(S.map((s) => [s.id, avg(cs, s.id)]));
+  let rows;
+  if (g === "w") rows = weeks.map(([k, c]) => ({ k, c, note: t.weeks[k]?.note || "",
+    label: `<button type="button" class="text" data-act="w-go" data-v="${k}" title="${esc(weekName(k))}">${esc(dShort(k))}${k.slice(0, 4) === ymd().slice(0, 4) ? "" : " " + k.slice(2, 4)}</button>` }));
+  else { // una settimana sta nel mese (e nell'anno) del suo giovedì, dove ha più giorni
+    const grp = new Map();
+    for (const w of weeks) { const gk = dayAdd(w[0], 3).slice(0, g === "m" ? 7 : 4); if (!grp.has(gk)) grp.set(gk, []); grp.get(gk).push(w); }
+    rows = [...grp].map(([gk, l]) => ({ k: l.some(([k]) => k === cur) ? cur : l[0][0], c: avgAll(l.map(([, c]) => c)), note: `${l.length} sett.`,
+      label: g === "m" ? `<button type="button" class="text" data-act="w-hm" data-v="${gk}">${MESI_C[+gk.slice(5) - 1]} ${gk.slice(0, 4)}</button>` : esc(gk) }));
+  }
+  const cell = (v) => (v == null ? "–" : nIt(v));
+  const seg = [["w", "Settimane"], ["m", "Mesi"], ["y", "Anni"]].map(([v, l]) => `<button type="button" class="${g === v ? "on" : ""}" aria-pressed="${g === v}" data-act="w-hg" data-v="${v}">${l}</button>`).join("");
+  dlg.className = "wide";
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Storico</h2>
+    <div class="seg" role="group" aria-label="Raggruppa per">${seg}</div>
+    <p>${g === "w" ? "Ogni riga è la settimana che parte da quel lunedì: toccala per aprirla." : `Ogni riga è la <b>media a settimana</b> di quel${g === "m" ? " mese (toccalo per vederne le settimane)" : "l'anno"}.`}
+      Verde = obiettivo raggiunto, giallo = quasi, rosso = no.</p>
+    ${view.whm && g === "w" ? `<div class="notice"><span>Solo ${MESI_C[+view.whm.slice(5) - 1]} ${view.whm.slice(0, 4)}</span><span class="grow"></span><button type="button" class="text" data-act="w-hm" data-v="">Tutte</button></div>` : ""}
+    <div class="tscroll"><table class="whist"><thead><tr><th>${g === "w" ? "Dal" : g === "m" ? "Mese" : "Anno"}</th>${S.map((s) => `<th title="${esc(s.label)}">${esc(s.icon)}</th>`).join("")}<th>${g === "w" ? "Note" : ""}</th></tr></thead><tbody>
+    <tr class="sum"><td>Media (${weeks.length} sett.)</td>${S.map((s) => `<td>${cell(avg(weeks.map(([, c]) => c), s.id))}</td>`).join("")}<td></td></tr>
+    ${rows.filter((r) => g !== "w" || !view.whm || dayAdd(r.k, 3).startsWith(view.whm)).map((r) => `<tr><td>${r.label}</td>
+      ${S.map((s) => `<td class="${wLvl(s, r.c[s.id], r.k)}">${cell(r.c[s.id])}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="sub">${S.map((s) => `${esc(s.icon)} ${esc(s.label)}${s.unit ? ` (${esc(s.unit.trim())})` : ""}`).join(" · ")}.</p>
+    <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+}
+/* Voci: elenco (con ↑ per l'ordine), poi la finestra della voce (edraft) */
+let edraft = null;
+const KINDS = { x: "Spunta", n: "Numero", pasti: "Pasti (voti da 1 a 5)" };
+function vDesc(v) {
+  const how = v.kind === "pasti" ? `${v.opts.length} pasti: conta gli sgarri` : v.kind === "x" ? (v.opts.length ? `Scelte: ${v.opts.join(", ")}` : "Spunta: conta i giorni")
+    : `Numero${v.unit ? ` in ${v.unit}` : ""}: ${v.avg ? "media al giorno" : "si somma"}`;
+  return how + (v.dir && v.goal != null ? ` · obiettivo ${v.dir === "min" ? "almeno" : "al massimo"} ${nIt(v.goal)}${v.mid != null ? ` (giallo fino a ${nIt(v.mid)})` : ""}` : "");
+}
+function renderVoci() {
+  const t = tr();
+  delete dlg.dataset.dirty;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Voci della settimana</h2>
+    <p>Tocca una voce per cambiarla (nome, icona, scelte, obiettivo) o eliminarla; ↑ la sposta più in alto.</p>
+    <ol class="pays">${t.voci.map((v, i) => `<li class="todo-row"><button type="button" class="pay td-text" data-act="w-vedit" data-id="${esc(v.id)}"><span class="pay-w"><b>${esc(v.icon)} ${esc(v.name)}</b><small>${esc(vDesc(v))}</small></span></button>
+      ${i ? `<button type="button" class="icon-btn" data-act="w-vup" data-i="${i}" aria-label="Sposta su ${esc(v.name)}">↑</button>` : `<span class="icon-btn" aria-hidden="true"></span>`}</li>`).join("")
+      || `<li class="sub">Nessuna voce.</li>`}</ol>
+    <div class="actions"><button type="button" class="tonal" data-act="w-vedit">+ Nuova voce</button><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+}
+function renderVoce() {
+  const e = edraft, seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" class="${e[k] === v ? "on" : ""}" aria-pressed="${e[k] === v}" data-act="w-vset" data-k="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
+  const goalL = e.kind === "pasti" ? "Quanti sgarri" : e.kind === "x" ? (e.opts.trim() ? "Quante volte" : "Quanti giorni") : e.avg === "1" ? "Quanto al giorno (in media)" : "Quanto in tutta la settimana";
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${e.isNew ? "Nuova voce" : "Voce"}</h2>
+    <div class="grid2"><label class="f"><span>Nome</span><input data-e="name" value="${esc(e.name)}" placeholder="es. Acqua" autocomplete="off"></label>
+      <label class="f"><span>Icona (un'emoji)</span><input data-e="icon" value="${esc(e.icon)}" placeholder="es. 💧" autocomplete="off"></label></div>
+    <div class="f"><span>Tipo</span>${seg("kind", Object.entries(KINDS).map(([v, l]) => [v, l.replace(/ \(.*/, "")]))}</div>
+    ${!e.isNew && e.kind !== e.kind0 ? `<p class="notice">Cambiando tipo, i valori già scritti come "${esc(KINDS[e.kind0])}" non contano più (restano salvati: tornando al tipo di prima ricompaiono).</p>` : ""}
+    ${e.kind === "pasti" ? `<label class="f"><span>Pasti (uno per riga)</span><textarea data-e="opts" rows="5">${esc(e.opts)}</textarea></label>
+      <p class="sub">Ogni pasto si segna da 1 a 5: 4 = sgarro, 5 = sgarro grosso (conta doppio).</p>` : ""}
+    ${e.kind === "x" ? `<label class="f"><span>Scelte (una per riga, se vuoi più pulsanti, es. Calcetto ed Esercizi)</span><textarea data-e="opts" rows="3" placeholder="Lascia vuoto per una spunta sola">${esc(e.opts)}</textarea></label>` : ""}
+    ${e.kind === "n" ? `<label class="f"><span>Unità (se c'è)</span><input data-e="unit" value="${esc(e.unit)}" placeholder="es. min, km, pagine" autocomplete="off"></label>
+      <div class="f"><span>Nel totale della settimana</span>${seg("avg", [["", "Somma"], ["1", "Media al giorno"]])}</div>` : ""}
+    <div class="f"><span>Obiettivo a settimana</span>${seg("dir", [["", "Nessuno"], ["min", "Almeno"], ["max", "Al massimo"]])}</div>
+    ${e.dir ? `<div class="grid2"><label class="f"><span>${goalL}</span><input data-e="goal" inputmode="decimal" value="${esc(e.goal)}" placeholder="es. 3" autocomplete="off"></label>
+      <label class="f"><span>Giallo fino a (se vuoi)</span><input data-e="mid" inputmode="decimal" value="${esc(e.mid)}" placeholder="es. ${e.dir === "max" ? "2" : "1"}" autocomplete="off"></label></div>` : ""}
+    <div class="actions">${e.isNew ? "" : `<button type="button" class="text danger" data-act="w-vdel">Elimina</button>`}<span class="grow"></span>
+      <button type="button" class="text" data-act="w-voci">Annulla</button><button type="button" class="filled" data-act="w-vsave">Salva</button></div></form>`;
+}
+dlg.addEventListener("input", (e) => { const k = e.target.dataset.e; if (k && edraft) edraft[k] = e.target.value; });
+const saveVoci = (t, list) => { t.voci = list; t.vociU = Date.now(); persist(); renderWeek(); renderVoci(); };
+const numIn = (s) => (String(s).trim() ? +String(s).replace(",", ".") : null);
+Object.assign(act, {
+  "w-go"(b) { view.week = b.dataset.v; if (dlg.open) dlg.close(); renderWeek(); scrollTo(0, 0); },
+  "w-pick"(b) {
+    const { d, id, m } = b.dataset, old = tr().days[d]?.[id], cur = old && typeof old === "object" ? old[m] : 0;
+    Object.assign(wpick.dataset, { d, id, m });
+    wpick.innerHTML = `<span class="wpick-t">${esc(m)}</span>${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="wcell v${n} ${cur === n ? "sel" : ""}" data-n="${n}" aria-pressed="${cur === n}">${n}</button>`).join("")}
+      <button type="button" class="wclear" data-n="0">Togli</button>`;
+    document.body.append(wpick); wpick.showPopover();
+    const r = b.getBoundingClientRect(), h = wpick.offsetHeight, w = wpick.offsetWidth;
+    wpick.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
+    wpick.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
+    wpick.querySelector(".sel, [data-n]").focus();
+  },
+  "w-x"(b) {
+    const { d, v: id, o } = b.dataset, cur = tr().days[d]?.[id];
+    if (o == null) return setDay(id, !filled(cur), d);
+    const l = [].concat(cur || []).filter((x) => typeof x === "string");
+    setDay(id, l.includes(o) ? l.filter((x) => x !== o) : [...l, o], d);
+  },
+  "w-hist"() { view.whm = ""; renderWeekHist(); dlg.showModal(); },
+  "w-hg"(b) { view.wh = b.dataset.v; view.whm = ""; renderWeekHist(); },
+  "w-hm"(b) { view.wh = "w"; view.whm = b.dataset.v; renderWeekHist(); },
+  "w-voci"() { edraft = null; renderVoci(); if (!dlg.open) dlg.showModal(); },
+  "w-vup"(b) { const l = [...tr().voci], i = +b.dataset.i; [l[i - 1], l[i]] = [l[i], l[i - 1]]; saveVoci(tr(), l); },
+  "w-vedit"(b) {
+    const v = tr().voci.find((x) => x.id === b.dataset.id), s = (n) => (n == null ? "" : nIt(n));
+    edraft = v ? { ...v, kind0: v.kind, opts: v.opts.join("\n"), avg: v.avg ? "1" : "", goal: s(v.goal), mid: s(v.mid) }
+      : { id: "x_" + uid(), name: "", icon: "", kind: "x", opts: "", unit: "", avg: "", dir: "", goal: "", mid: "", isNew: true };
+    renderVoce(); dlg.querySelector('[data-e="name"]')?.focus();
+  },
+  "w-vset"(b) {
+    const { k, v } = b.dataset;
+    if (k === "kind" && v === "pasti" && !edraft.opts.trim()) edraft.opts = "Colazione\nPranzo\nCena";
+    edraft[k] = v; dlg.dataset.dirty = 1; renderVoce();
+  },
+  "w-vsave"() {
+    const e = edraft, t = tr(), name = e.name.trim(), goal = numIn(e.goal), mid = numIn(e.mid);
+    const opts = [...new Set(e.opts.split("\n").map((x) => x.trim()).filter(Boolean))];
+    if (!name) return ask("Scrivi il nome della voce.", { cancel: null });
+    if (e.kind === "pasti" && !opts.length) return ask("Scrivi almeno un pasto.", { cancel: null });
+    if (e.dir && !(goal >= 0)) return ask("Scrivi l'obiettivo come numero, es. 3.", { cancel: null });
+    if (e.dir && mid != null && !(mid >= 0)) return ask("\"Giallo fino a\" dev'essere un numero, o lascialo vuoto.", { cancel: null });
+    const v = { id: e.id, name, icon: [...e.icon.trim()].slice(0, 2).join("") || "•", kind: e.kind, opts: e.kind === "n" ? [] : opts,
+      unit: e.kind === "n" ? e.unit.trim() : "", avg: e.kind === "n" && e.avg === "1", dir: e.dir, goal: e.dir ? goal : null, mid: e.dir ? mid : null };
+    saveVoci(t, e.isNew ? [...t.voci, v] : t.voci.map((x) => (x.id === v.id ? v : x)));
+    edraft = null; toast("Salvato ✓");
+  },
+  async "w-vdel"() {
+    const e = edraft;
+    if (!(await ask(`Eliminare la voce "${e.name}"? Sparisce dai giorni e dallo storico.`, { ok: "Elimina" }))) return;
+    edraft = null; saveVoci(tr(), tr().voci.filter((x) => x.id !== e.id));
+  },
+});
 
 /* ---------- Trascinare le serie (mouse e dito, dalla maniglia ⠿) ---------- */
 let drag = null;
@@ -1204,8 +1950,20 @@ function merge(a, b) {
     for (const it of [...y.items, ...x.items]) { const o = m.get(it.id); if (!o || it.u > o.u) m.set(it.id, it); }
     const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
     const hw = (x.homeU || 0) >= (y.homeU || 0) ? x : y, lw = (x.look?.u || 0) >= (y.look?.u || 0) ? x : y;
-    return { ...x, tiers: tw.tiers, tiersU: tw.tiersU, types: yw.types, typesU: yw.typesU, home: hw.home, homeU: hw.homeU, look: lw.look, deleted,
+    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
+    if (x.type === "conto") { // categorie come blocco unico; i mesi (stipendio, chiuso) uno per uno
+      const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y, months = { ...y.months };
+      for (const [k, v] of Object.entries(x.months || {})) if ((v.u || 0) >= (months[k]?.u || 0)) months[k] = v;
+      return { ...base, cats: cw.cats, catsU: cw.catsU, saveGoal: cw.saveGoal, months };
+    }
+    if (x.type === "todo") return base;
+    if (x.type === "week") { // giorno per giorno e settimana per settimana
+      const byU = (p, q) => { const o = { ...q }; for (const [k, v] of Object.entries(p || {})) if ((v.u || 0) >= (o[k]?.u || 0)) o[k] = v; return o; };
+      const vw = (x.vociU || 0) >= (y.vociU || 0) ? x : y; // voci: blocco unico
+      return { ...base, days: byU(x.days, y.days), weeks: byU(x.weeks, y.weeks), voci: vw.voci, vociU: vw.vociU || 0 };
+    }
+    return { ...base, tiers: tw.tiers, tiersU: tw.tiersU, types: yw.types, typesU: yw.typesU };
   }) };
 }
 
@@ -1262,7 +2020,30 @@ window.FT_SELFTEST = () => {
     { al: { ANIME: new Map([[3, { n: 1, max: 1, d0: "2021-01-02", d1: "2021-01-02" }]]) }, mal: { ANIME: new Map() } });
   console.assert(film.length === 2 && film.every((c) => c.final === "2021-01-02"), "film collegato: date prese dal sito");
   console.assert(!trackPlan([{ ...capIt, chapters: 124, mangaFrom: "64", mangaUntil: "188" }], L({ n: 271, max: 271 }, { n: 124, max: 271 })).length, "completato: dal 64 al 188 = 124");
+  const ct = { ...contoBlank(), months: { "2026-01": { inc: 1000, u: 1 } }, items: [{ id: "a", what: "x", amount: 100, date: "2026-01-05", cat: "spesa", u: 1 },
+    { id: "b", what: "bus", amount: 243.8, date: "2026-01-07", cat: "trasporti", amm: 3, u: 1 }, { id: "c", what: "g", amount: 400, date: "2026-01-02", cat: "rimb", u: 1 },
+    { id: "d", what: "v", amount: 25, date: "2026-01-09", cat: "vendite", u: 1 }, { id: "e", what: "y", amount: 9, date: "2026-02-01", cat: "spesa", u: 1 }] };
+  const mc = monthCalc(ct, "2026-01");
+  console.assert(Math.abs(mc.spent - 318.8) < 1e-9 && Math.abs(mc.saved - 681.2) < 1e-9 && Math.abs(mc.amm - 162.533333) < 1e-5 && mc.its.length === 4, "conto: totale, risparmiato, ammortati");
+  const cm = merge({ trackers: [{ ...ct, months: { "2026-01": { inc: 1, u: 5 } } }] }, { trackers: [{ ...ct, months: { "2026-01": { inc: 2, u: 3 }, "2026-02": { inc: 3, u: 1 } } }] }).trackers[0];
+  console.assert(cm.months["2026-01"].inc === 1 && cm.months["2026-02"].inc === 3 && cm.cats.length === CONTO_CATS.length && !cm.tiers, "conto: unione dei mesi");
+  console.assert(money("1.234,5") === 1234.5 && money("12.5") === 12.5 && money("-225") === -225 && Number.isNaN(money("")) && Number.isNaN(money("abc")), "importi");
+  console.assert(mAdd("2026-12", 1) === "2027-01" && mAdd("2026-01", -1) === "2025-12", "mesi");
   console.assert(n.alt.join() === "B,C" && !("alt" in n.links[0]) && JSON.stringify(normalize(structuredClone({ trackers: [{ tiers: [], items: [n] }] })).trackers[0].items[0]) === JSON.stringify(n), "nomi alternativi");
+  // Settimana: sgarri (4 = 1, 5 = 2), media Instagram, unione giorno per giorno; Cose da fare: ordine per scadenza
+  console.assert(mondayOf("2026-12-13") === "2026-12-07" && mondayOf("2026-12-07") === "2026-12-07" && dayAdd("2026-12-28", 7) === "2027-01-04", "settimana: lunedì");
+  const wt = normalize({ trackers: [{ ...weekBlank(), days: { "2026-12-07": { pasti: [0, 4, 5, 0, 3], insta: 30, film: true, u: 1 }, "2026-12-08": { pasti: [1, 0, 0, 0, 0], insta: 61, calcetto: true, esercizi: true, u: 1 } },
+    weeks: { "2026-11-30": { note: "x", tot: { sgarri: 2 }, u: 1 } } }] }).trackers.find((t) => t.type === "week");
+  console.assert(wt.days["2026-12-07"].sgarri["Prima merenda"] === 4 && wt.days["2026-12-08"].sport.length === 2 && !("pasti" in wt.days["2026-12-07"]), "settimana: giorni del formato di prima");
+  wt.voci.push({ id: "x_a", name: "Acqua", icon: "💧", kind: "x", opts: [], unit: "", avg: false, dir: "min", goal: 2, mid: null }, { id: "x_k", name: "Corsa", icon: "🏃", kind: "n", opts: [], unit: "km", avg: false, dir: "", goal: null, mid: null });
+  wt.days["2026-12-07"].x_a = true; wt.days["2026-12-07"].x_k = 2.5; wt.days["2026-12-08"].x_k = 4;
+  const wc = weekCalc(wt, "2026-12-07"), ws = wStats(wt);
+  console.assert(wc.x_a === 1 && wc.x_k === 6.5 && ws.at(-2).lvl(2) === "good" && ws.at(-2).lvl(1) === "bad" && !ws.at(-1).lvl, "settimana: voci aggiunte");
+  console.assert(ws[0].lvl(1) === "good" && ws[0].lvl(2) === "mid" && ws[0].lvl(3) === "bad", "settimana: sgarri verde/giallo/rosso");
+  console.assert(wc.sgarri === 3 && wc.insta === 46 && wc.film === 1 && wc.sport === 2 && weekCalc(wt, "2026-11-30").old && !weekCalc(wt, "2026-11-23"), "settimana: totali");
+  const wm = merge({ trackers: [{ ...wt, vociU: 5, days: { ...wt.days, "2026-12-07": { film: true, u: 9 } } }] }, { trackers: [{ ...wt, voci: [], vociU: 3, days: { "2026-12-09": { bagno: true, u: 1 } } }] }).trackers[0];
+  console.assert(Object.keys(wm.days).length === 3 && !wm.days["2026-12-07"].sgarri && wm.weeks["2026-11-30"].note === "x" && wm.voci.length === 10, "settimana: unione");
+  console.assert([{ due: "", c: 1 }, { due: "2026-12-20", c: 3 }, { due: "2026-12-01", c: 2 }].sort(todoSort).map((x) => x.c).join() === "2,3,1", "cose da fare: ordine");
   return "ok";
 };
 
