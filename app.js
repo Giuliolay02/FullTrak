@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.5"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.6"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -32,7 +32,7 @@ const CONTO_CATS = [
 const contoBlank = () => ({ id: "conto", type: "conto", name: "Estratto conto", catsU: 0, saveGoal: 0, items: [], months: {}, deleted: {},
   cats: CONTO_CATS.map(([id, name, color, goal = 0, kind = ""]) => ({ id, name, color, goal, kind })) });
 // 1.4: Cose da fare (checklist) e Settimana (abitudini del foglio HABIT): vedi le loro sezioni più sotto.
-const todoBlank = () => ({ id: "todo", type: "todo", name: "Cose da fare", items: [], deleted: {} });
+const todoBlank = () => ({ id: "todo", type: "todo", name: "Cose da fare", items: [], deleted: {}, cats: [], catsU: 0 });
 // Voci di partenza della Settimana (come il foglio HABIT): l'utente le cambia o le toglie da "Voci"; gli id sono quelli dei totali del riassunto
 const weekVoci = () => [
   { id: "sgarri", name: "Pasti", icon: "🍽️", kind: "pasti", opts: ["Colazione", "Prima merenda", "Pranzo", "Seconda merenda", "Cena"], dir: "max", goal: 1, mid: 2 },
@@ -66,8 +66,12 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.type === "todo")) d.trackers.push(todoBlank()); // 1.4: cose da fare
   if (!d.trackers.some((t) => t.type === "week")) d.trackers.push(weekBlank()); // 1.4: settimana
   for (const t of d.trackers) {
-    if (t.type === "conto") { t.items ??= []; t.months ??= {}; t.deleted ??= {}; continue; }
-    if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; continue; }
+    if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
+      t.items ??= []; t.months ??= {}; t.deleted ??= {};
+      for (const i of t.items) if (typeof i.what === "string") i.what = i.what.toLowerCase();
+      continue;
+    }
+    if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; } // 1.6: categorie (blocco unico come nel conto)
     if (t.type === "week") {
       t.items ??= []; t.days ??= {}; t.weeks ??= {}; t.deleted ??= {};
       if (!t.voci) { t.voci = [...weekVoci(), ...(t.extra || [])]; t.vociU = t.extraU || 0; }
@@ -89,6 +93,10 @@ function normalize(d) {
     for (const it of t.items) {
       if (!it.chapters && it.rereads?.length) { it.chapters = sum(it.rereads); it.rereads = []; it.u = Date.now(); } // solo riletture = erano letture
       for (const x of it.sequels || []) if (!x.kind) { x.kind = x.spin ? "O" : "S"; delete x.spin; }
+      for (const p of [it, ...(it.sequels || [])]) if (!p.mangaList) { // 1.6: manga in elenco (una volta sola, uguale su ogni dispositivo)
+        p.mangaList = mangas(p); p.rereads = [];
+        for (const k of ["readD", "rereadsD", "mangaLk", "mangaFrom", "mangaUntil"]) delete p[k];
+      }
       // 1.3: film e volumi unici sono elenchi come le stagioni (filmList, volList); films/volumes restano il numero, per le versioni
       // vecchie. Se una versione vecchia ha cambiato il numero, l'elenco si allunga o si accorcia in fondo.
       for (const p of [it, ...(it.sequels || [])]) for (const [key, { count }] of Object.entries(ONE)) {
@@ -220,20 +228,25 @@ const tierOf = (t, it) => (t.tiers.some((x) => x.id === it.tier) ? it.tier : t.t
 const typeName = (t, k) => t.types.find((x) => x.id === k)?.name || k;
 const parts = (it) => [it, ...(it.sequels || [])]; // la serie e i suoi sequel
 const tot = (it, k) => sum(parts(it).map((p) => p[k]));
+// 1.6: i manga sono un elenco come le stagioni (mangaList); i dati di prima (chapters, readD, rereads, mangaLk, mangaFrom/Until) diventano il primo.
+function MANGA0() { return { name: "", chapters: 0, readD: ["", ""], rereads: [], rereadsD: [], lk: "", from: "", until: "" }; }
+function mangas(p) { return p.mangaList ?? ((p.chapters || p.rereads?.length || p.mangaLk || p.readD?.some(Boolean) || p.mangaFrom || p.mangaUntil)
+  ? [{ ...MANGA0(), chapters: +p.chapters || 0, readD: p.readD || ["", ""], rereads: p.rereads || [], rereadsD: p.rereadsD || [], lk: p.mangaLk || "", from: p.mangaFrom || "", until: p.mangaUntil || "" }] : []); }
 function nums(it) {
   const ss = parts(it).flatMap((p) => p.seasons);
-  return { ep: sum(ss.map((s) => s.eps)), rw: sum(ss.flatMap((s) => s.rw)), rr: sum(parts(it).flatMap((p) => p.rereads)),
+  const ms = parts(it).flatMap(mangas);
+  return { ep: sum(ss.map((s) => s.eps)), rw: sum(ss.flatMap((s) => s.rw)), ch: sum(ms.map((m) => m.chapters)), rr: sum(ms.flatMap((m) => m.rereads)),
     frw: sum(parts(it).flatMap((p) => (p.filmList || []).map((f) => f.rw.length))), vrr: sum(parts(it).flatMap((p) => (p.volList || []).map((f) => f.rw.length))) };
 }
 function line(it) {
-  const { ep, rw, rr, frw, vrr } = nums(it), p = [];
+  const { ep, rw, ch, rr, frw, vrr } = nums(it), p = [];
   if (ep || rw) p.push(`${ep} ep` + (rw ? ` (+${rw} rivisti)` : ""));
-  const films = tot(it, "films"), ch = tot(it, "chapters"), vol = tot(it, "volumes");
+  const films = tot(it, "films"), vol = tot(it, "volumes");
   if (films) p.push(`${films} film` + (frw ? ` (+${frw} rivisti)` : ""));
   if (ch || rr) p.push(`${ch} cap` + (rr ? ` (+${rr} riletti)` : ""));
   if (vol) p.push(`${vol} vol` + (vrr ? ` (+${vrr} riletti)` : ""));
   const an = [it.animeFrom && `da ${it.animeFrom}`, it.animeUntil && `fino a ${it.animeUntil}`].filter(Boolean).join(" ");
-  const mg = [it.mangaFrom && `dal ${it.mangaFrom}`, it.mangaUntil && `fino al ${it.mangaUntil}`].filter(Boolean).join(" ");
+  const mg = mangas(it).map((m) => [m.from && `dal ${m.from}`, m.until && `fino al ${m.until}`].filter(Boolean).join(" ")).filter(Boolean).join(", ");
   if (an || mg) p.push([an && `anime ${an}`, mg && `manga ${mg}`].filter(Boolean).join(" → "));
   return p.join(" · ");
 }
@@ -389,9 +402,10 @@ let parent = null; // mentre si modifica un sequel: la serie a cui appartiene (d
 
 // Aprendosi, una finestra mette il fuoco sul primo campo e sul telefono apre la tastiera: il fuoco va invece alla finestra stessa.
 const showModal0 = HTMLDialogElement.prototype.showModal;
-// Regola fissa: ogni finestra si chiude con Esc, col tasto Indietro del telefono e toccando fuori (closedby);
+// Regola fissa: ogni finestra si chiude col suo pulsante, con Esc e col tasto Indietro del telefono (closedby);
+// toccare fuori non fa nulla (si chiudevano per sbaglio);
 // se in una finestra con "Salva" hai cambiato qualcosa, prima chiede.
-HTMLDialogElement.prototype.showModal = function () { this.setAttribute("closedby", "any"); delete this.dataset.dirty; showModal0.call(this); this.focus(); };
+HTMLDialogElement.prototype.showModal = function () { this.setAttribute("closedby", "closerequest"); delete this.dataset.dirty; showModal0.call(this); this.focus(); };
 document.addEventListener("input", (e) => { const d = e.target.closest?.("dialog"); if (d?.querySelector('[data-act$="save"]') && !e.target.closest(".suggest")) d.dataset.dirty = 1; }, true);
 document.addEventListener("click", (e) => { const b = e.target.closest?.('[data-act$="save"]'); if (b) delete b.closest("dialog")?.dataset.dirty; }, true);
 document.addEventListener("cancel", async (e) => {
@@ -400,13 +414,44 @@ document.addEventListener("cancel", async (e) => {
   e.preventDefault();
   if (await ask("Chiudere senza salvare? Le modifiche si perdono.", { ok: "Chiudi" })) { delete d.dataset.dirty; d.close(); }
 }, true);
+// Regola fissa: date sempre all'europea. Il campo data del browser segue la lingua del browser (in inglese: mese/giorno), quindi ogni
+// <input type="date"> diventa: campo di testo gg/mm/aaaa + 📅 (calendario del browser). Il campo data vero resta (nascosto) con i suoi
+// data-* e id: chi legge .value o ascolta input/change non cambia.
+const dtShow = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : "");
+function dtParse(v) { // "13/12/2026", "13-12-26", "13122026" → "2026-12-13"; vuoto → ""; sbagliata → null
+  const g = v.trim().match(/\d+/g);
+  if (!g) return "";
+  let [d, m, y] = g.length === 1 && g[0].length === 8 ? [g[0].slice(0, 2), g[0].slice(2, 4), g[0].slice(4)] : g;
+  if (!y) return null;
+  if (y.length === 2) y = "20" + y;
+  const iso = `${y}-${pad2(+m)}-${pad2(+d)}`, t = new Date(+y, m - 1, +d);
+  return t.getMonth() === m - 1 && t.getDate() === +d && y.length === 4 ? iso : null;
+}
+function dtWrap(raw) {
+  raw.classList.add("dt-raw"); raw.tabIndex = -1;
+  const box = document.createElement("span"), txt = document.createElement("input"), btn = document.createElement("button");
+  box.className = "dt"; txt.className = "dt-txt"; txt.placeholder = "gg/mm/aaaa"; txt.inputMode = "numeric"; txt.autocomplete = "off"; txt.value = dtShow(raw.value);
+  txt.setAttribute("aria-label", raw.closest("label")?.querySelector("span")?.textContent || "Data");
+  btn.type = "button"; btn.className = "x dt-btn"; btn.textContent = "📅"; btn.setAttribute("aria-label", "Scegli dal calendario");
+  raw.replaceWith(box); box.append(txt, raw, btn);
+  const send = () => { raw.dispatchEvent(new Event("input", { bubbles: true })); raw.dispatchEvent(new Event("change", { bubbles: true })); };
+  txt.addEventListener("change", () => {
+    const iso = dtParse(txt.value);
+    txt.classList.toggle("bad", iso === null);
+    if (iso === null) return;
+    txt.value = dtShow(iso); raw.value = iso; send();
+  });
+  raw.addEventListener("change", () => { txt.value = dtShow(raw.value); txt.classList.remove("bad"); });
+  btn.addEventListener("click", (e) => { e.preventDefault(); try { raw.showPicker(); } catch { raw.focus(); } });
+}
+new MutationObserver(() => document.querySelectorAll('input[type="date"]:not(.dt-raw)').forEach(dtWrap)).observe(document.body, { childList: true, subtree: true });
 function openEdit(id) {
   const t = tr();
   const it = t.items.find((i) => i.id === id);
   isNew = !it;
   const maxOrder = Math.max(0, ...t.items.map((i) => +i.order || 0));
   draft = it ? structuredClone(it) : { id: uid(), title: "", types: [], tier: t.tiers[Math.min(3, t.tiers.length - 1)].id, pos: 0,
-    order: Math.floor(maxOrder) + 1, seasons: [], films: 0, filmList: [], chapters: 0, rereads: [], volumes: 0, volList: [], animeFrom: "", animeUntil: "", mangaFrom: "", mangaUntil: "", links: [], note: "", u: 0 };
+    order: Math.floor(maxOrder) + 1, seasons: [], films: 0, filmList: [], mangaList: [], rereads: [], volumes: 0, volList: [], animeFrom: "", animeUntil: "", links: [], note: "", u: 0 };
   draft.sequels ??= [];
   alResults = []; alMsg = ""; parent = null; openBox = new Set();
   renderEdit();
@@ -441,7 +486,7 @@ function renderEdit() {
     <div><button type="button" class="tonal small" data-act="one-add" data-key="${key}">${o.add}</button></div>`; };
   // Zona Anime solo con il tipo Anime, zona Manga solo con un tipo di fumetto (o se ci sono già dati, per non nasconderli).
   const showA = d.types.includes("A") || d.seasons.length || d.filmList.length || d.animeFrom || d.animeUntil;
-  const showM = d.types.some((k) => ["M", "W", "H"].includes(k)) || d.chapters || d.rereads.length || d.volList.length || d.mangaFrom || d.mangaUntil || d.mangaLk;
+  const showM = d.types.some((k) => ["M", "W", "H"].includes(k)) || d.mangaList.length || d.volList.length;
   dlg.innerHTML = `<form class="sheet" method="dialog">
     <h2>${parent ? `${esc(seqKind(t, d))} di "${esc(parent.title)}"` : isNew ? "Nuova serie" : "Modifica serie"}</h2>
     ${parent ? `<div><button type="button" class="pill small" data-act="seq-back">← Torna alla serie</button></div>` : ""}
@@ -473,17 +518,20 @@ function renderEdit() {
     ${oneList("filmList")}` : ""}
 
     ${showM ? `<h3>Manga</h3>
-    <div class="season">
-      <div class="rwline"><label class="f"><span>Capitoli letti</span><input type="number" min="0" inputmode="numeric" data-k="chapters" value="${d.chapters || ""}"></label>
-        ${dates("readD", d.readD)}</div>
-      ${srcSel("mangaLk", d.mangaLk, "MANGA")}
-      ${box("rr", `↻ Riletture (${d.rereads.length})`, `${d.rereads.map((r, j) => rwLine("Rilettura", `rereads.${j}`, r, `rereadsD.${j}`, d.rereadsD?.[j], "rr-del", 0, j)).join("")}
-        <div><button type="button" class="pill small" data-act="rr-add">+ Rilettura</button></div>`)}
-    </div>
-    ${d.chapters || d.mangaFrom || d.mangaUntil ? `<div class="grid2">
-      <label class="f"><span>Manga letto dal capitolo</span><input data-k="mangaFrom" value="${esc(d.mangaFrom)}" placeholder="es. 292"></label>
-      <label class="f"><span>Manga letto fino al capitolo</span><input data-k="mangaUntil" value="${esc(d.mangaUntil)}" placeholder="es. 400"></label>
-    </div>` : ""}
+    ${d.mangaList.map((m, i) => `<div class="season">
+      <div class="rwline"><label class="f sn"><span>Manga</span><input data-k="mangaList.${i}.name" value="${esc(m.name)}" placeholder="Manga ${i + 1}"></label>
+        <label class="f"><span>Capitoli letti</span><input type="number" min="0" inputmode="numeric" data-k="mangaList.${i}.chapters" value="${m.chapters || ""}"></label>
+        ${dates(`mangaList.${i}.readD`, m.readD)}
+        <button type="button" class="x" data-act="manga-del" data-i="${i}" aria-label="Togli il manga ${i + 1}">×</button></div>
+      ${srcSel(`mangaList.${i}.lk`, m.lk, "MANGA")}
+      ${box(`rr${i}`, `↻ Riletture (${m.rereads.length})`, `${m.rereads.map((r, j) => rwLine("Rilettura", `mangaList.${i}.rereads.${j}`, r, `mangaList.${i}.rereadsD.${j}`, m.rereadsD?.[j], "rr-del", i, j)).join("")}
+        <div><button type="button" class="pill small" data-act="rr-add" data-i="${i}">+ Rilettura</button></div>`)}
+      ${m.chapters || m.from || m.until ? `<div class="grid2">
+        <label class="f"><span>Letto dal capitolo</span><input data-k="mangaList.${i}.from" value="${esc(m.from)}" placeholder="es. 292"></label>
+        <label class="f"><span>Letto fino al capitolo</span><input data-k="mangaList.${i}.until" value="${esc(m.until)}" placeholder="es. 400"></label>
+      </div>` : ""}
+    </div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="manga-add">+ Manga</button></div>
     <h3>Volumi unici</h3>
     ${oneList("volList")}` : ""}
     ${showA || showM ? "" : `<p class="sub">Scegli Anime o un tipo di fumetto (Manga, Manhwa, Manhua) qui sopra per segnare stagioni, film, capitoli e volumi.</p>`}
@@ -493,7 +541,8 @@ function renderEdit() {
       <button type="button" class="tonal small" data-act="track-one">↻ Aggiorna dai tracciamenti</button></p>
     ${d.links.map((l, j) => `<div class="link-row">
       ${httpsUrl(l.cover) ? `<img class="cover" src="${esc(l.cover)}" alt="">` : `<span class="cover"></span>`}
-      <span><b>${esc(l.name || d.title)}</b><small>${esc([l.t && (l.t === "MANGA" ? "Manga" : "Anime"), l.format, l.year].filter(Boolean).join(" · "))}</small></span>
+      <span><b>${esc(l.name || d.title)}</b><small>${esc([l.t && (l.t === "MANGA" ? "Manga" : "Anime"), l.format, l.year].filter(Boolean).join(" · "))}</small>
+        ${l.al || l.mal ? `<button type="button" class="tonal small site-btn" data-act="site-open" data-j="${j}">✎ Sui siti</button>` : ""}</span>
       <span class="links">${linksHtml({ links: [l] })}</span>
       <button type="button" class="x" data-act="link-del" data-j="${j}" aria-label="Togli il collegamento">×</button></div>`).join("")}
     <div class="tools" style="margin:0"><input class="search" id="lkurl" type="url" placeholder="Incolla un indirizzo (AniList, MyAnimeList o altro sito)">
@@ -536,7 +585,7 @@ function setK(k, el) {
 dlg.addEventListener("input", (e) => { const k = e.target.dataset.k; if (k && draft) setK(k, e.target); });
 dlg.addEventListener("toggle", (e) => { const k = e.target.dataset?.box; if (k) e.target.open ? openBox.add(k) : openBox.delete(k); }, true);
 dlg.addEventListener("change", (e) => { if (e.target.dataset.src && e.target.value && draft) trackRun([draft], draftTracked); });
-dlg.addEventListener("change", (e) => { if (e.target.dataset.k === "chapters" && draft) renderEdit(); }); // con dei capitoli compaiono "letto dal/fino al" // collegata ora: aggiorna subito
+dlg.addEventListener("change", (e) => { if (/chapters$/.test(e.target.dataset.k) && draft) renderEdit(); }); // con dei capitoli compaiono "letto dal/fino al" // collegata ora: aggiorna subito
 dlg.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "alq") { e.preventDefault(); act["al-search"](); }
   else if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
@@ -680,7 +729,7 @@ async function loadLists(step = () => {}) {
   return out;
 }
 
-// Parti collegate di una serie: ogni stagione (lk) e il manga (mangaLk); lk = "idAniList/idMAL" del collegamento scelto.
+// Parti collegate di una serie: ogni stagione, film, volume e manga (lk); lk = "idAniList/idMAL" del collegamento scelto.
 const lkKey = (l) => `${l.al || ""}/${l.mal || ""}`;
 function sections(p) {
   // Siti e FullTrak segnano quanti episodi/capitoli hai visto/letto. "Anime visto da" (prima stagione) e "Manga letto dal/fino al" servono
@@ -689,7 +738,7 @@ function sections(p) {
   const out = p.seasons.flatMap((s, i) => (s.lk ? [{ t: "ANIME", lk: s.lk, o: s, nk: "eps", dk: "d", off: i ? 0 : from(p.animeFrom), name: `${p.title} · ${s.name || "S" + (i + 1)}` }] : []));
   for (const [key, o] of Object.entries(ONE)) // film e volumi unici: dai siti solo le date (nk = null)
     (p[key] || []).forEach((f, i) => { if (f.lk) out.push({ t: o.t, lk: f.lk, o: f, nk: null, dk: "d", off: 0, name: `${p.title} · ${f.name || `${o.label} ${i + 1}`}` }); });
-  if (p.mangaLk) out.push({ t: "MANGA", lk: p.mangaLk, o: p, nk: "chapters", dk: "readD", off: from(p.mangaFrom), until: from(p.mangaUntil), name: `${p.title} · manga` });
+  mangas(p).forEach((m, i, ms) => { if (m.lk) out.push({ t: "MANGA", lk: m.lk, o: m, nk: "chapters", dk: "readD", off: from(m.from), until: from(m.until), name: `${p.title} · ${m.name || (ms.length > 1 ? `manga ${i + 1}` : "manga")}` }); });
   return out;
 }
 const FIELDS = { n: (t) => (t === "MANGA" ? "capitoli letti" : "episodi visti"), d0: () => "iniziato il", d1: () => "finito il" };
@@ -912,7 +961,7 @@ function renderStats() {
     <div class="kpis">${kpi(items.length, "serie")}
       ${comic ? "" : kpi(sum(all.map((a) => a.ep + a.rw)), `episodi (di cui ${sum(all.map((a) => a.rw)).toLocaleString("it-IT")} rivisti)`)}
       ${comic ? "" : kpi(sum(items.map((i) => tot(i, "films"))) + sum(all.map((a) => a.frw)), `film (di cui ${sum(all.map((a) => a.frw)).toLocaleString("it-IT")} rivisti)`)}
-      ${anime ? "" : kpi(sum(items.map((i) => tot(i, "chapters"))) + sum(all.map((a) => a.rr)), `capitoli (di cui ${sum(all.map((a) => a.rr)).toLocaleString("it-IT")} riletti)`)}
+      ${anime ? "" : kpi(sum(all.map((a) => a.ch + a.rr)), `capitoli (di cui ${sum(all.map((a) => a.rr)).toLocaleString("it-IT")} riletti)`)}
       ${anime ? "" : kpi(sum(items.map((i) => tot(i, "volumes"))) + sum(all.map((a) => a.vrr)), `volumi unici (di cui ${sum(all.map((a) => a.vrr)).toLocaleString("it-IT")} riletti)`)}</div>
     <table><thead><tr><th>Fascia</th><th class="n">Serie</th><th class="n">Media ordine di visione<br><small>(senza gli 0,x)</small></th></tr></thead><tbody>${rows}</tbody></table>
     <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
@@ -977,7 +1026,7 @@ dlg.addEventListener("change", async (e) => {
 /* Conferma e avvisi (seconda finestra, sta sopra quella aperta) */
 function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
   const box = $("#ask");
-  box.innerHTML = `<form class="sheet" method="dialog"><p style="color:var(--text)">${esc(text)}</p><div class="actions"><span class="grow"></span>
+  box.innerHTML = `<form class="sheet" method="dialog"><p style="color:var(--text);white-space:pre-line">${esc(text)}</p><div class="actions"><span class="grow"></span>
     ${cancel ? `<button class="text" value="no">${esc(cancel)}</button>` : ""}<button class="filled" value="ok">${esc(ok)}</button></div></form>`;
   box.returnValue = "";
   box.showModal();
@@ -1056,8 +1105,14 @@ const act = {
   },
   "rw-add"(b) { const s = draft.seasons[b.dataset.i]; s.rw.push(s.eps || 0); renderEdit(); },
   "rw-del"(b) { const s = draft.seasons[b.dataset.i]; s.rw.splice(b.dataset.j, 1); s.rwd?.splice(b.dataset.j, 1); renderEdit(); },
-  "rr-add"() { draft.rereads.push(draft.chapters || 0); renderEdit(); },
-  "rr-del"(b) { draft.rereads.splice(b.dataset.j, 1); draft.rereadsD?.splice(b.dataset.j, 1); renderEdit(); },
+  "manga-add"() { draft.mangaList.push(MANGA0()); renderEdit(); },
+  async "manga-del"(b) {
+    const m = draft.mangaList[b.dataset.i];
+    if ((m.chapters || m.lk || m.rereads.length) && !(await ask(`Togliere "${m.name || `Manga ${+b.dataset.i + 1}`}"?`, { ok: "Togli" }))) return;
+    draft.mangaList.splice(b.dataset.i, 1); renderEdit();
+  },
+  "rr-add"(b) { const m = draft.mangaList[b.dataset.i]; m.rereads.push(m.chapters || 0); openBox.add("rr" + b.dataset.i); renderEdit(); },
+  "rr-del"(b) { const m = draft.mangaList[b.dataset.i]; m.rereads.splice(b.dataset.j, 1); m.rereadsD?.splice(b.dataset.j, 1); renderEdit(); },
   "link-del"(b) { draft.links.splice(b.dataset.j, 1); renderEdit(); },
   "link-url"() {
     const l = linkFromUrl($("#lkurl").value.trim());
@@ -1084,7 +1139,7 @@ const act = {
   },
   save() { saveDraft(); },
   "seq-add"(b) {
-    draft.sequels.push({ id: uid(), title: "", types: [], seasons: [], films: 0, filmList: [], chapters: 0, rereads: [], volumes: 0, volList: [], links: [], note: "", kind: b.dataset.kind });
+    draft.sequels.push({ id: uid(), title: "", types: [], seasons: [], films: 0, filmList: [], mangaList: [], rereads: [], volumes: 0, volList: [], links: [], note: "", kind: b.dataset.kind });
     act["seq-edit"]({ dataset: { j: draft.sequels.length - 1 } });
   },
   "seq-edit"(b) { parent = draft; draft = parent.sequels[b.dataset.j]; alResults = []; alMsg = ""; openBox = new Set(); renderEdit(); dlg.scrollTop = 0; },
@@ -1108,7 +1163,7 @@ const act = {
   details() { pref.details = !pref.details; savePref(); renderTracker(); },
   "home-tog"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id);
-    t.home = t.home === false; t.homeU = Date.now(); persist(); renderSettings();
+    t.home = t.home === false; t.homeU = Date.now(); persist(); renderSettings(); render(); // la home dietro la finestra si aggiorna subito
   },
   look(b) {
     const k = b.dataset.k, v = b.dataset.v;
@@ -1276,7 +1331,7 @@ function renderConto() {
       ${c.amm ? `<div class="kpi"><b>${euro(c.pot)}</b><span>risparmio potenziale (+${euro(c.amm)} ammortati)</span></div>` : ""}
     </div>`}
     <form id="pay-add" class="pay-add">
-      <label class="f what"><span>Cosa</span><input id="pa-what" data-list="whats" autocomplete="off" placeholder="es. Spesa"></label>
+      <label class="f what"><span>Cosa</span><input id="pa-what" data-list="whats" autocomplete="off" placeholder="es. spesa"></label>
       <label class="f"><span>Importo €</span><input id="pa-amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
       <label class="f"><span>Data</span><input id="pa-date" type="date" value="${esc(payDate)}"></label>
       <label class="f cat"><span>Categoria</span><select id="pa-cat">${catOptions(t, payCat)}</select></label>
@@ -1301,7 +1356,7 @@ function renderConto() {
 app.addEventListener("submit", (e) => {
   if (e.target.id !== "pay-add") return;
   e.preventDefault();
-  const t = tr(), what = $("#pa-what").value.trim(), amount = money($("#pa-amount").value), date = $("#pa-date").value, cat = $("#pa-cat").value;
+  const t = tr(), what = $("#pa-what").value.trim().toLowerCase(), amount = money($("#pa-amount").value), date = $("#pa-date").value, cat = $("#pa-cat").value;
   if (!what || Number.isNaN(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return ask("Scrivi cosa, l'importo (es. 12,50) e la data.", { cancel: null });
   t.items.push({ id: uid(), what, amount, date, cat, u: Date.now() });
   payDate = date; payCat = cat;
@@ -1347,6 +1402,7 @@ dlg.addEventListener("change", (e) => { // periodo personalizzato delle statisti
   renderContoStats();
 });
 
+const catsRender = () => (tr().type === "todo" ? renderTodoCats : renderCats)(); // finestra "Categorie" del conto o delle cose da fare
 function renderCats() {
   const t = tr(), n = (id) => t.items.filter((i) => i.cat === id).length;
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Categorie</h2>
@@ -1452,7 +1508,7 @@ Object.assign(act, {
   "pay-save"() {
     const t = tr(), p = pdraft, amount = money(p.amount), amm = Math.round(+String(p.amm || 0).replace(",", ".") || 0);
     if (!p.what.trim() || Number.isNaN(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(p.date)) return ask("Scrivi cosa, l'importo (es. 12,50) e la data.", { cancel: null });
-    const it = { id: p.id, what: p.what.trim(), amount, date: p.date, cat: p.cat, u: Date.now() };
+    const it = { id: p.id, what: p.what.trim().toLowerCase(), amount, date: p.date, cat: p.cat, u: Date.now() };
     if (amm > 1) it.amm = amm;
     t.items = t.items.filter((i) => i.id !== p.id).concat(it);
     persist(); dlg.close(); render(); toast("Salvato ✓");
@@ -1464,9 +1520,13 @@ Object.assign(act, {
     persist(); dlg.close(); render();
   },
   cats() { tdraft = structuredClone(tr().cats); renderCats(); dlg.showModal(); },
-  "cat-add"() { tdraft.push({ id: uid(), name: "", color: CONTO_CATS[tdraft.length % CONTO_CATS.length][2], goal: 0, kind: "" }); renderCats(); },
-  "cat-move"(b) { const i = +b.dataset.i, j = i + +b.dataset.d; [tdraft[i], tdraft[j]] = [tdraft[j], tdraft[i]]; renderCats(); },
-  "cat-del"(b) { tdraft.splice(b.dataset.i, 1); renderCats(); },
+  "cat-add"() { tdraft.push({ id: uid(), name: "", color: CONTO_CATS[tdraft.length % CONTO_CATS.length][2], ...(tr().type === "todo" ? {} : { goal: 0, kind: "" }) }); catsRender(); },
+  "cat-move"(b) { const i = +b.dataset.i, j = i + +b.dataset.d; [tdraft[i], tdraft[j]] = [tdraft[j], tdraft[i]]; catsRender(); },
+  async "cat-del"(b) {
+    const x = tdraft[b.dataset.i], n = tr().type === "todo" ? tr().items.filter((i) => i.cat === x.id).length : 0;
+    if (n && !(await ask(`Togliere "${x.name || "senza nome"}"? ${n === 1 ? "La cosa da fare che ha passa" : `Le ${n} cose da fare che ha passano`} a "Senza categoria" quando salvi.`, { ok: "Togli" }))) return;
+    tdraft.splice(b.dataset.i, 1); catsRender();
+  },
   "cats-save"() {
     const t = tr(), now = Date.now(), keep = tdraft.filter((x) => !x.into);
     const final = (id) => { for (let n = 0; n < 99; n++) { const x = tdraft.find((y) => y.id === id); if (!x?.into) return id; id = x.into; } return id; };
@@ -1576,17 +1636,25 @@ function renderTodo() {
     app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
         <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
       <main class="wrap"><form id="todo-add" class="todo-add" autocomplete="off">
-        <input id="td-text" class="search" placeholder="Cosa devi fare…" aria-label="Cosa devi fare"><button class="filled">+ Aggiungi</button>
+        <input id="td-text" class="search" placeholder="Cosa devi fare…" aria-label="Cosa devi fare"><span id="td-catbox"></span><button class="filled">+ Aggiungi</button>
+        <button type="button" class="tonal" data-act="tcats">Categorie</button>
         <button type="button" class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></form>
       <div id="todo"></div></main>`;
   }
   $("#sync").innerHTML = syncHtml();
+  const cur = $("#td-cat")?.value || "", catOpt = (v) => `<option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${v === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
+  $("#td-catbox").innerHTML = t.cats.length ? `<select id="td-cat" class="num" aria-label="Categoria">${catOpt(cur)}</select>` : "";
+  const tcat = (i) => t.cats.find((x) => x.id === i.cat);
   const open = t.items.filter((i) => !i.done).sort(todoSort), done = t.items.filter((i) => i.done).sort((a, b) => b.u - a.u);
   const row = (i) => `<li class="todo-row"><button class="td-check ${i.done ? "on" : ""}" data-act="td-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.done}"
       aria-label="${i.done ? "Da rifare" : "Fatto"}: ${esc(i.text)}">✓</button>
-    <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${esc(i.text)}</b>${i.due || i.wait ? `<small>${[
+    <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${esc(i.text)}</b>${i.due || i.wait || (i.done && tcat(i)) ? `<small>${[
+      i.done && tcat(i) ? `<span class="dot" style="--c:${col(tcat(i).color)}"></span>${esc(tcat(i).name)}` : "",
       i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button></li>`;
-  $("#todo").innerHTML = `<ol class="pays todo">${open.map(row).join("") || `<li class="sub">Niente da fare 🎉</li>`}</ol>
+  // Con delle categorie, le cose da fare stanno in gruppi (nell'ordine delle categorie, poi quelle senza)
+  const groups = t.cats.length ? [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, open.filter((i) => (tcat(i)?.id || "") === x.id)]).filter(([, l]) => l.length) : [[null, open]];
+  $("#todo").innerHTML = `${open.length ? groups.map(([x, l]) => `${x ? `<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>` : ""}
+    <ol class="pays todo">${l.map(row).join("")}</ol>`).join("") : `<ol class="pays todo"><li class="sub">Niente da fare 🎉</li></ol>`}
     ${done.length ? `<details class="cats-box done-box"><summary>Fatte (${done.length})</summary><ol class="pays todo">${done.map(row).join("")}</ol>
       <div class="actions"><span class="grow"></span><button class="text danger" data-act="td-clear">Togli le fatte</button></div></details>` : ""}`;
 }
@@ -1596,6 +1664,8 @@ function renderTodoEdit() {
     <label class="f"><span>Cosa</span><input data-o="text" value="${esc(o.text)}" autocomplete="off"></label>
     <div class="grid2"><label class="f"><span>Entro (se c'è)</span><input type="date" data-o="due" value="${esc(o.due || "")}"></label>
       <label class="f"><span>In attesa di</span><input data-o="wait" value="${esc(o.wait || "")}" placeholder="es. risposta del medico" autocomplete="off"></label></div>
+    ${tr().cats.length ? `<label class="f"><span>Categoria</span><select data-o="cat"><option value="">Senza categoria</option>${tr().cats.map((x) =>
+      `<option value="${esc(x.id)}" ${o.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
     <div class="actions"><button type="button" class="text danger" data-act="td-del">Elimina</button><span class="grow"></span>
       <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="td-save">Salva</button></div></form>`;
 }
@@ -1606,19 +1676,40 @@ app.addEventListener("submit", (e) => {
   const text = $("#td-text").value.trim();
   if (!text) return;
   const now = Date.now();
-  tr().items.push({ id: uid(), text, done: false, due: "", wait: "", c: now, u: now });
+  tr().items.push({ id: uid(), text, done: false, due: "", wait: "", cat: $("#td-cat")?.value || "", c: now, u: now });
   persist(); renderTodo(); toast("Aggiunta ✓");
   $("#td-text").value = "";
   if (matchMedia("(pointer: fine)").matches) $("#td-text").focus();
 });
+function renderTodoCats() {
+  const t = tr(), n = (id) => t.items.filter((i) => i.cat === id).length;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Categorie delle cose da fare</h2>
+    ${tdraft.map((x, i) => `<div class="tier-edit cat-edit"><input type="color" value="${col(x.color)}" data-t="${i}.color" aria-label="Colore">
+        <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="es. Casa">
+        <span class="sub grow">${n(x.id)} cose</span>
+        <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="Su" ${i ? "" : "disabled"}>↑</button>
+        <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="1" aria-label="Giù" ${i < tdraft.length - 1 ? "" : "disabled"}>↓</button>
+        <button type="button" class="x" data-act="cat-del" data-i="${i}" aria-label="Togli">×</button></div>`).join("") || `<p class="sub">Ancora nessuna categoria.</p>`}
+    <div><button type="button" class="tonal small" data-act="cat-add">+ Nuova categoria</button></div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
+      <button type="button" class="filled" data-act="tcats-save">Salva</button></div></form>`;
+}
 const todoDel = (t, ids) => { const now = Date.now(); for (const id of ids) t.deleted[id] = now; t.items = t.items.filter((i) => !ids.includes(i.id)); };
 Object.assign(act, {
+  tcats() { tdraft = structuredClone(tr().cats); renderTodoCats(); dlg.showModal(); },
+  "tcats-save"() {
+    const t = tr(), now = Date.now();
+    if (tdraft.some((x) => !x.name.trim())) return ask("Dai un nome a ogni categoria (o toglila con ×).", { cancel: null });
+    t.cats = tdraft.map(({ id, name, color }) => ({ id, name: name.trim(), color })); t.catsU = now;
+    for (const i of t.items) if (i.cat && !t.cats.some((x) => x.id === i.cat)) { i.cat = ""; i.u = now; } // categoria tolta: "Senza categoria"
+    persist(); dlg.close(); renderTodo();
+  },
   "td-tog"(b) { const i = tr().items.find((x) => x.id === b.dataset.id); i.done = !i.done; i.u = Date.now(); persist(); renderTodo(); if (i.done) toast("Fatto ✓"); },
   "td-edit"(b) { odraft = structuredClone(tr().items.find((x) => x.id === b.dataset.id)); renderTodoEdit(); dlg.showModal(); },
   "td-save"() {
     const t = tr(), i = t.items.find((x) => x.id === odraft.id);
     if (!odraft.text.trim()) return ask("Scrivi cosa devi fare.", { cancel: null });
-    if (i) Object.assign(i, { text: odraft.text.trim(), due: odraft.due || "", wait: odraft.wait.trim(), u: Date.now() });
+    if (i) Object.assign(i, { text: odraft.text.trim(), due: odraft.due || "", wait: odraft.wait.trim(), cat: odraft.cat || "", u: Date.now() });
     persist(); dlg.close(); renderTodo();
   },
   async "td-del"() {
@@ -1973,7 +2064,7 @@ function merge(a, b) {
       for (const [k, v] of Object.entries(x.months || {})) if ((v.u || 0) >= (months[k]?.u || 0)) months[k] = v;
       return { ...base, cats: cw.cats, catsU: cw.catsU, saveGoal: cw.saveGoal, months };
     }
-    if (x.type === "todo") return base;
+    if (x.type === "todo") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
     if (x.type === "week") { // giorno per giorno e settimana per settimana
       const byU = (p, q) => { const o = { ...q }; for (const [k, v] of Object.entries(p || {})) if ((v.u || 0) >= (o[k]?.u || 0)) o[k] = v; return o; };
       const vw = (x.vociU || 0) >= (y.vociU || 0) ? x : y; // voci: blocco unico
@@ -2018,9 +2109,11 @@ window.FT_SELFTEST = () => {
   console.assert(m.items.length === 2 && m.items[0].title === "nuovo" && m.items[1].id === "3", "unione serie");
   console.assert(m.tiers[0].name === "2" && m.deleted[2] === 4, "unione fasce/cancellate");
   console.assert(b64dec(b64enc("AMALA ♥ è")) === "AMALA ♥ è", "base64");
+  console.assert(dtParse("13/12/2026") === "2026-12-13" && dtParse("1-2-26") === "2026-02-01" && dtParse("31022026") === null && dtParse("") === "" && dtShow("2026-12-13") === "13/12/2026", "date all'europea");
   const lk = linkFromUrl("https://myanimelist.net/manga/23751/Nanatsu"), ok = linkFromUrl("https://mangadex.org/title/x");
   console.assert(lk.mal === 23751 && lk.t === "MANGA" && !lk.al && ok.url && !linkFromUrl("javascript:alert(1)"), "collegamenti a mano");
   const n = normalize({ trackers: [{ tiers: [], items: [{ title: "A", rereads: [], chapters: 1, links: [{ name: "B", alt: ["a", "C", "C"] }] }] }] }).trackers[0].items[0];
+  console.assert(n.mangaList.length === 1 && n.mangaList[0].chapters === 1 && !("mangaLk" in n), "manga di prima → elenco");
   const it = { title: "X", links: [], seasons: [{ eps: 10, lk: "5/7", d: ["", "2020-01-02"] }], chapters: 0, rereads: [] };
   const plan = trackPlan([it], { al: { ANIME: new Map([[5, { n: 12, d0: "2019-12-01", d1: "2020-01-02" }]]) },
     mal: { ANIME: new Map([[7, { n: 12, d0: "2019-12-01", d1: "" }]]) } });
@@ -2079,7 +2172,125 @@ if (malBack.get("code") && malHere()) {
     .then(async () => { malAcc.name = (await malApi("users/@me")).name; saveAcc(); ask("MyAnimeList collegato.", { cancel: null }); })
     .catch((err) => ask("MyAnimeList non collegato: " + err.message, { cancel: null }));
 }
+/* ---------- Sui siti (come Anikku/Komikku): stato, episodi/capitoli, voto e date modificati direttamente su AniList e MyAnimeList ---------- */
+const SITE_ST = ["CURRENT", "PLANNING", "COMPLETED", "PAUSED", "DROPPED", "REPEATING"]; // stati di AniList; MAL non ha "REPEATING"
+const MAL_ST = { CURRENT: ["watching", "reading"], PLANNING: ["plan_to_watch", "plan_to_read"], COMPLETED: ["completed", "completed"], PAUSED: ["on_hold", "on_hold"], DROPPED: ["dropped", "dropped"] };
+const stName = (x, manga) => ({ CURRENT: manga ? "Sto leggendo" : "Sto guardando", PLANNING: manga ? "Da leggere" : "Da vedere", COMPLETED: "Completato",
+  PAUSED: "In pausa", DROPPED: "Abbandonato", REPEATING: manga ? "Lo sto rileggendo" : "Lo sto rivedendo" })[x];
+let sdraft = null; // {t, name, sites:[{k:"al"|"mal", id, max, st, was, n, score, d0, d1} | {k, err}]}
+async function siteLoad(l, name) {
+  const manga = l.t === "MANGA", out = { t: l.t, name, sites: [] };
+  if (l.al && alAcc?.token) try {
+    const m = (await alAuth(`query($id:Int){Media(id:$id){episodes chapters mediaListEntry{status progress score(format:POINT_100) startedAt{year month day} completedAt{year month day}}}}`, { id: +l.al })).Media, e = m.mediaListEntry;
+    out.sites.push({ k: "al", id: +l.al, max: m.episodes || m.chapters || 0, st: e?.status || "", n: e?.progress || 0, score: e ? e.score / 10 : 0, d0: fromFuzzy(e?.startedAt), d1: fromFuzzy(e?.completedAt) });
+  } catch (err) { out.sites.push({ k: "al", err: err.message }); }
+  if (l.mal && malOn()) try {
+    const m = await malApi(`${manga ? "manga" : "anime"}/${+l.mal}?fields=my_list_status,num_episodes,num_chapters`), e = m.my_list_status;
+    out.sites.push({ k: "mal", id: +l.mal, max: m.num_episodes || m.num_chapters || 0, st: (e && Object.keys(MAL_ST).find((x) => MAL_ST[x].includes(e.status))) || "",
+      n: (manga ? e?.num_chapters_read : e?.num_episodes_watched) || 0, score: e?.score || 0, d0: malDate(e?.start_date), d1: malDate(e?.finish_date) });
+  } catch (err) { out.sites.push({ k: "mal", err: err.message }); }
+  for (const x of out.sites) x.was = x.st;
+  return out;
+}
+function renderSite() {
+  const box = $("#pick"), d = sdraft, manga = d.t === "MANGA", top = box.scrollTop;
+  box.innerHTML = `<form class="sheet" method="dialog"><h2>Sui siti: ${esc(d.name)}</h2>
+    ${d.sites.map((x, i) => `<div class="season"><h3>${x.k === "al" ? "AniList" : "MyAnimeList"}</h3>${x.err ? `<p class="danger">${esc(x.err)}</p>` : `
+      <label class="f"><span>Stato</span><select data-s="${i}.st">${x.was ? "" : `<option value="">— non in lista</option>`}${SITE_ST.filter((y) => x.k === "al" || MAL_ST[y]).map((y) =>
+        `<option value="${y}" ${x.st === y ? "selected" : ""}>${stName(y, manga)}</option>`).join("")}</select></label>
+      <div class="grid2"><div class="rwline"><label class="f"><span>${manga ? "Capitoli letti" : "Episodi visti"}${x.max ? ` (di ${x.max})` : ""}</span>
+          <input type="number" min="0" inputmode="numeric" data-s="${i}.n" value="${x.n || ""}"></label>
+          <button type="button" class="tonal small" data-act="site-plus" data-i="${i}" aria-label="Uno in più">+1</button></div>
+        <label class="f"><span>Voto (da 0 a 10)</span><input type="number" min="0" max="10" step="${x.k === "al" ? "0.5" : "1"}" inputmode="decimal" data-s="${i}.score" value="${x.score || ""}"></label></div>
+      <div class="grid2"><label class="f date"><span>Iniziato il</span><input type="date" data-s="${i}.d0" value="${esc(x.d0)}"></label>
+        <label class="f date"><span>Finito il</span><input type="date" data-s="${i}.d1" value="${esc(x.d1)}"></label></div>`}</div>`).join("")}
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="site-close">Annulla</button>
+      ${d.sites.some((x) => !x.err) ? `<button type="button" class="filled" data-act="site-save">Salva sui siti</button>` : ""}</div></form>`;
+  box.scrollTop = top;
+}
+$("#pick").addEventListener("input", (e) => {
+  const k = e.target.dataset.s;
+  if (!k || !sdraft) return;
+  const [i, f] = k.split("."), x = sdraft.sites[i], v = e.target.value;
+  x[f] = ["n", "score"].includes(f) ? Math.max(0, +v.replace(",", ".") || 0) : v;
+  if (f === "st") { // come nelle app: completato = tutti gli episodi/capitoli e la data di fine; iniziato = la data d'inizio
+    if (v === "COMPLETED") { if (x.max) x.n = x.max; x.d1 ||= ymd(); }
+    if (["CURRENT", "COMPLETED"].includes(v)) x.d0 ||= ymd();
+    renderSite();
+  }
+});
+Object.assign(act, {
+  async "site-open"(b) {
+    const l = draft.links[b.dataset.j];
+    if (!alAcc?.token && !malOn()) return ask(`Per modificare AniList${malHere() ? " o MyAnimeList" : ""} collega prima l'account: ⚙ Impostazioni → Account dei tracciamenti.`
+      + (l.mal && !l.al && !malHere() ? " MyAnimeList si modifica solo dal programma FullTrak del PC." : ""), { cancel: null });
+    progress("Leggo dai siti…");
+    sdraft = await siteLoad(l, l.name || draft.title);
+    progress(null);
+    if (!sdraft.sites.length) return ask("Questo collegamento è solo su MyAnimeList: si modifica dal programma FullTrak del PC.", { cancel: null });
+    renderSite();
+    $("#pick").onclick = null; // la usa anche "Scegli i valori giusti"
+    $("#pick").showModal();
+  },
+  "site-plus"(b) { const x = sdraft.sites[b.dataset.i]; x.n = x.max ? Math.min(x.max, x.n + 1) : x.n + 1; if (!x.st || x.st === "PLANNING") x.st = "CURRENT"; x.d0 ||= ymd();
+    if (x.max && x.n === x.max) { x.st = "COMPLETED"; x.d1 ||= ymd(); } $("#pick").dataset.dirty = 1; renderSite(); },
+  "site-close"() { $("#pick").close(); },
+  async "site-save"() {
+    const manga = sdraft.t === "MANGA", errs = [];
+    progress("Salvo sui siti…");
+    for (const x of sdraft.sites) if (!x.err && x.st) try { // "non in lista" e mai aggiunta: non si scrive niente
+      if (x.k === "al") await alAuth(`mutation($m:Int,$s:MediaListStatus,$p:Int,$r:Int,$a:FuzzyDateInput,$c:FuzzyDateInput){SaveMediaListEntry(mediaId:$m,status:$s,progress:$p,scoreRaw:$r,startedAt:$a,completedAt:$c){id}}`,
+        { m: x.id, s: x.st, p: x.n, r: Math.round(x.score * 10), a: toFuzzy(x.d0), c: toFuzzy(x.d1) });
+      else {
+        const body = new URLSearchParams({ status: MAL_ST[x.st][manga ? 1 : 0], score: Math.min(10, Math.round(x.score)), [manga ? "num_chapters_read" : "num_watched_episodes"]: x.n });
+        if (x.d0) body.set("start_date", x.d0);
+        if (x.d1) body.set("finish_date", x.d1);
+        await malApi(`${manga ? "manga" : "anime"}/${x.id}/my_list_status`, { method: "PATCH", body });
+      }
+    } catch (err) { errs.push(err.message); }
+    progress(null);
+    if (errs.length) return ask("Non tutto è stato salvato: " + errs.join("; "), { cancel: null });
+    $("#pick").close(); toast("Salvato sui siti ✓");
+  },
+});
+
+// Dopo un aggiornamento: controllo delle incoerenze nei dati (solo avvisi: non cambia né cancella niente).
+function checkData(d) {
+  const out = [], isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || ""), n = (k, a) => k === 1 ? a[0] : `${k} ${a[1]}`;
+  for (const t of d.trackers) {
+    const add = (k, a) => k && out.push(`${t.name}: ${n(k, a)}`);
+    add(t.items.length - new Set(t.items.map((i) => i.id)).size, ["una voce doppia (stesso codice)", "voci doppie (stesso codice)"]);
+    if (t.type === "conto") {
+      const cats = new Set(t.cats.map((c) => c.id));
+      add(t.items.filter((i) => !cats.has(i.cat)).length, ["una voce senza categoria valida", "voci senza categoria valida"]);
+      add(t.items.filter((i) => !isDay(i.date)).length, ["una voce con la data sbagliata", "voci con la data sbagliata"]);
+      add(t.items.filter((i) => !Number.isFinite(+i.amount)).length, ["una voce con l'importo sbagliato", "voci con l'importo sbagliato"]);
+    } else if (t.type === "todo") add(t.items.filter((i) => i.due && !isDay(i.due)).length, ["una scadenza sbagliata", "scadenze sbagliate"]);
+    else if (t.type === "week") add(Object.keys(t.days).filter((k) => !isDay(k)).length, ["un giorno con la data sbagliata", "giorni con la data sbagliata"]);
+    else if (t.tiers) {
+      const ty = new Set(t.types.map((x) => x.id));
+      add(t.items.filter((i) => !t.tiers.some((x) => x.id === i.tier)).length, ["una serie in una fascia che non c'è più", "serie in fasce che non ci sono più"]);
+      add(t.items.filter((i) => i.types.some((k) => !ty.has(k))).length, ["una serie con un tipo che non c'è più", "serie con tipi che non ci sono più"]);
+      add(t.items.filter((i) => !String(i.title || "").trim()).length, ["una serie senza titolo", "serie senza titolo"]);
+    }
+  }
+  return out;
+}
 applyLook();
 render();
 sync();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+{ // nuova versione: una volta sola, il controllo dei dati
+  const last = localStorage.getItem("fulltrak-versione");
+  localStorage.setItem("fulltrak-versione", FT_VERSION);
+  if (last && last !== FT_VERSION) {
+    const bad = checkData(db);
+    ask(`FullTrak aggiornato alla versione ${FT_VERSION}. Controllo dei dati: ${bad.length ? `da sistemare a mano —\n• ${bad.join("\n• ")}` : "tutto a posto ✓"}`, { cancel: null });
+  }
+}
+// Aggiornamenti: si controlla a ogni ritorno nell'app; quando la nuova versione è pronta la pagina si ricarica (non con una finestra aperta).
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then((r) => addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }));
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !document.querySelector("dialog[open]")) location.reload(); had = true; });
+}

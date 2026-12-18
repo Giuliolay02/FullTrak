@@ -2,6 +2,17 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.6 — 18 dicembre 2026
+- Anime & Manga: i manga ora sono un elenco come le stagioni: "+ Manga" ne aggiunge un altro (con nome, capitoli, date, "Prendi da" e riletture), × lo toglie. Nessun manga c'è già di base.
+- Anime & Manga: nella finestra della serie, in "Collegamenti", il pulsante "✎ Sui siti" apre una finestra (come in Anikku/Komikku) per cambiare direttamente su AniList e MyAnimeList stato, episodi o capitoli (con +1), voto e date. "Completato" mette da solo tutti gli episodi e la data di fine.
+- Cose da fare: nuove categorie. "Categorie" le aggiunge, rinomina, colora, ordina e toglie; scegli la categoria accanto a "Cosa devi fare…" o toccando una cosa da fare. L'elenco è diviso per categoria.
+- Estratto conto, "Categorie": sul PC i nomi delle categorie ora si vedono e si possono cambiare.
+- Estratto conto: le voci sono tutte in minuscolo, anche quelle che aggiungi.
+- Le date si scrivono e si leggono sempre giorno/mese/anno (es. 13/12/2026), anche nei campi data; 📅 accanto apre il calendario.
+- Togliendo un tracciamento dalla home in ⚙, la home si aggiorna subito.
+- L'app installata prende subito la versione nuova (prima poteva restare quella vecchia) e si ricarica da sola quando è pronta. Dopo un aggiornamento controlla i dati e ti dice se c'è qualcosa da sistemare.
+- Le finestre non si chiudono più toccando fuori (succedeva per sbaglio): si chiudono col loro pulsante, con Esc o col tasto Indietro del telefono.
+
 1.5 — 13 dicembre 2026
 - In home le schede "Spesa", "Dispensa" e "Menù della dieta" sono diventate una sola: "🍽️ Cibo" (ancora "In arrivo").
 - Settimana: verde, giallo e rosso ora sono colori pieni e accesi (caselle, totali, storico e scheda in home).
