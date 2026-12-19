@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.6"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.7"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -33,6 +33,18 @@ const contoBlank = () => ({ id: "conto", type: "conto", name: "Estratto conto", 
   cats: CONTO_CATS.map(([id, name, color, goal = 0, kind = ""]) => ({ id, name, color, goal, kind })) });
 // 1.4: Cose da fare (checklist) e Settimana (abitudini del foglio HABIT): vedi le loro sezioni più sotto.
 const todoBlank = () => ({ id: "todo", type: "todo", name: "Cose da fare", items: [], deleted: {}, cats: [], catsU: 0 });
+// 1.7: "Progetti" = una seconda lista come Cose da fare, coi progetti al posto delle categorie (id fissi: uguale su ogni dispositivo)
+const projBlank = () => ({ ...todoBlank(), id: "progetti", name: "Progetti", proj: true,
+  cats: [{ id: "p-fulltrak", name: "FullTrak", color: "#7c4dff" }, { id: "p-frugames", name: "Frugames", color: "#ff9800" }] });
+// 1.7: Liste = nomi da ricordare (con link), divisi in categorie: stesso codice di Cose da fare, senza spunta
+const listeBlank = () => ({ ...todoBlank(), id: "liste", name: "Liste", names: true });
+// 1.7: Cibo = Spesa + Dispensa + Menù della dieta; categorie = posti della dispensa (id fissi)
+const ciboBlank = () => ({ id: "cibo", type: "cibo", name: "Cibo", items: [], deleted: {}, catsU: 0,
+  cats: [{ id: "d-frigo", name: "Frigo", color: "#2196f3" }, { id: "d-freezer", name: "Freezer", color: "#00bcd4" }, { id: "d-dispensa", name: "Dispensa", color: "#ff9800" }] });
+// Parole della lista: categorie per Cose da fare, progetti per Progetti
+const tdw = (t) => (t.names ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Libri", nocats: "Ancora nessuna categoria.", ph: "Nome da ricordare…" }
+  : t.type === "cibo" ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Frigo", nocats: "Ancora nessuna categoria.", ph: "" } : t.proj ? { cats: "Progetti", cat: "Progetto", none: "Senza progetto", add: "+ Nuovo progetto", ex: "es. FullTrak", nocats: "Ancora nessun progetto.", ph: "Cosa c'è da fare…" }
+  : { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Casa", nocats: "Ancora nessuna categoria.", ph: "Cosa devi fare…" });
 // Voci di partenza della Settimana (come il foglio HABIT): l'utente le cambia o le toglie da "Voci"; gli id sono quelli dei totali del riassunto
 const weekVoci = () => [
   { id: "sgarri", name: "Pasti", icon: "🍽️", kind: "pasti", opts: ["Colazione", "Prima merenda", "Pranzo", "Seconda merenda", "Cena"], dir: "max", goal: 1, mid: 2 },
@@ -65,12 +77,16 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.type === "conto")) d.trackers.push(contoBlank()); // 1.4: estratto conto (vuoto finché non lo usi o importi)
   if (!d.trackers.some((t) => t.type === "todo")) d.trackers.push(todoBlank()); // 1.4: cose da fare
   if (!d.trackers.some((t) => t.type === "week")) d.trackers.push(weekBlank()); // 1.4: settimana
+  if (!d.trackers.some((t) => t.id === "progetti")) d.trackers.push(projBlank());
+  if (!d.trackers.some((t) => t.type === "cibo")) d.trackers.push(ciboBlank()); // 1.7: cibo
+  if (!d.trackers.some((t) => t.id === "liste")) d.trackers.push(listeBlank()); // 1.7: liste // 1.7: progetti (cose da fare per progetto)
   for (const t of d.trackers) {
     if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
       t.items ??= []; t.months ??= {}; t.deleted ??= {};
       for (const i of t.items) if (typeof i.what === "string") i.what = i.what.toLowerCase();
       continue;
     }
+    if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; } // 1.6: categorie (blocco unico come nel conto)
     if (t.type === "week") {
       t.items ??= []; t.days ??= {}; t.weeks ??= {}; t.deleted ??= {};
@@ -296,19 +312,19 @@ function syncHtml() {
 // Copertine delle prime serie (in ordine di fascia) per la scheda della home.
 const homeCovers = (t) => t.tiers.flatMap((x) => t.items.filter((i) => tierOf(t, i) === x.id).sort(SORT_FN.manual))
   .map((i) => httpsUrl(i.links.find((l) => l.cover)?.cover)).filter(Boolean).slice(0, 6);
-// Sezioni in preparazione (Cibo = Spesa + Dispensa + Menù della dieta in una sezione sola): in home si vedono ma non si aprono ancora (diventano tracciamenti veri quando sono pronte)
-const HOME_SOON = [
-  ["📋", "Liste", "Da comprare, da leggere, musica, nomi da ricordare…"],
-  ["🍽️", "Cibo", "Spesa, dispensa e menù della dieta"],
-];
+// Sezioni in preparazione: in home si vedono ma non si aprono ancora (diventano tracciamenti veri quando sono pronte)
+const HOME_SOON = [];
+// Schede della home nell'ordine scelto trascinandole (db.order.ids, uguale su ogni dispositivo); le nuove in fondo
+const homeOrder = () => { const ids = db.order?.ids || [], at = (t) => (ids.includes(t.id) ? ids.indexOf(t.id) : ids.length + db.trackers.indexOf(t));
+  return [...db.trackers].sort((p, q) => at(p) - at(q)); };
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek })[tr().type] ?? renderTracker)();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
-    <main class="wrap"><div class="home">${db.trackers.filter((t) => t.home !== false).map((t) => `
-      <button class="card" data-act="open" data-id="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard })[t.type]?.(t) ?? `
+    <main class="wrap"><div class="home" data-sort="home">${homeOrder().filter((t) => t.home !== false).map((t) => `
+      <button class="card" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         <span class="card-name">${esc(t.name)}</span>
         <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
@@ -654,6 +670,14 @@ function toast(text) {
   ([...document.querySelectorAll("dialog[open]")].pop() ?? document.body).append(el);
   setTimeout(() => el.remove(), 1800);
 }
+// Un errore non resta invisibile: lo dice in basso (serve a capire i pulsanti che "non fanno niente").
+function showErr(m) {
+  const el = Object.assign(document.createElement("div"), { className: "toast err", role: "alert", textContent: `Errore: ${m}` });
+  ([...document.querySelectorAll("dialog[open]")].pop() ?? document.body).append(el);
+  setTimeout(() => el.remove(), 8000);
+}
+addEventListener("error", (e) => showErr(e.message));
+addEventListener("unhandledrejection", (e) => showErr(e.reason?.message || e.reason));
 
 /* ---------- Tracciamenti: date ed episodi/capitoli dal tuo account AniList (ovunque) e MyAnimeList (solo nel programma del PC) ---------- */
 // Token solo su questo dispositivo (mai nei dati sincronizzati). MAL passa da server.ps1 (/__mal/…), perché blocca le pagine web.
@@ -1019,7 +1043,7 @@ dlg.addEventListener("change", async (e) => {
     if (data?.app !== "fulltrak" || !Array.isArray(data.trackers)) throw new Error("non è un file di FullTrak");
     db = merge(db, normalize(data)); persist(); dlg.close(); applyLook(); render();
     const n = (t) => (t.type === "week" ? Object.keys(t.weeks || {}).length : t.items.length);
-    ask(`Importato: ${data.trackers.filter(n).map((t) => `${n(t)} ${({ conto: "voci", todo: "cose da fare", week: "settimane" })[t.type] || "serie"} in "${t.name}"`).join(", ")}.`, { cancel: null });
+    ask(`Importato: ${data.trackers.filter(n).map((t) => `${n(t)} ${({ conto: "voci", todo: "cose da fare", week: "settimane", cibo: "voci" })[t.type] || "serie"} in "${t.name}"`).join(", ")}.`, { cancel: null });
   } catch (err) { ask("Non riesco a importare il file: " + err.message, { cancel: null }); }
 });
 
@@ -1042,7 +1066,7 @@ const act = {
     if (tr()?.type === "conto") { view.month = contoStart(tr()); flt = structuredClone(FLT0); }
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
-    if (!["conto", "todo", "week"].includes(tr()?.type)) fillAltNames(tr());
+    if (!["conto", "todo", "week", "cibo"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
@@ -1402,7 +1426,7 @@ dlg.addEventListener("change", (e) => { // periodo personalizzato delle statisti
   renderContoStats();
 });
 
-const catsRender = () => (tr().type === "todo" ? renderTodoCats : renderCats)(); // finestra "Categorie" del conto o delle cose da fare
+const catsRender = () => (tr().type === "conto" ? renderCats : renderTodoCats)(); // finestra "Categorie" del conto o delle cose da fare
 function renderCats() {
   const t = tr(), n = (id) => t.items.filter((i) => i.cat === id).length;
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Categorie</h2>
@@ -1520,11 +1544,11 @@ Object.assign(act, {
     persist(); dlg.close(); render();
   },
   cats() { tdraft = structuredClone(tr().cats); renderCats(); dlg.showModal(); },
-  "cat-add"() { tdraft.push({ id: uid(), name: "", color: CONTO_CATS[tdraft.length % CONTO_CATS.length][2], ...(tr().type === "todo" ? {} : { goal: 0, kind: "" }) }); catsRender(); },
+  "cat-add"() { tdraft.push({ id: uid(), name: "", color: CONTO_CATS[tdraft.length % CONTO_CATS.length][2], ...(tr().type === "conto" ? { goal: 0, kind: "" } : {}) }); catsRender(); },
   "cat-move"(b) { const i = +b.dataset.i, j = i + +b.dataset.d; [tdraft[i], tdraft[j]] = [tdraft[j], tdraft[i]]; catsRender(); },
   async "cat-del"(b) {
-    const x = tdraft[b.dataset.i], n = tr().type === "todo" ? tr().items.filter((i) => i.cat === x.id).length : 0;
-    if (n && !(await ask(`Togliere "${x.name || "senza nome"}"? ${n === 1 ? "La cosa da fare che ha passa" : `Le ${n} cose da fare che ha passano`} a "Senza categoria" quando salvi.`, { ok: "Togli" }))) return;
+    const x = tdraft[b.dataset.i], n = tr().type === "conto" ? 0 : tr().items.filter((i) => i.cat === x.id).length;
+    if (n && !(await ask(`Togliere "${x.name || "senza nome"}"? ${n === 1 ? `${tr().type === "cibo" ? "Il cibo" : tr().names ? "Il nome" : "La cosa da fare"} che ha passa` : `${tr().names ? "I" : "Le"} ${n} ${tr().type === "cibo" ? "voci" : tr().names ? "nomi" : "cose da fare"} che ha passano`} a "${tr().type === "conto" ? "Senza categoria" : tdw(tr()).none}" quando salvi.`, { ok: "Togli" }))) return;
     tdraft.splice(b.dataset.i, 1); catsRender();
   },
   "cats-save"() {
@@ -1565,10 +1589,10 @@ function sugShow(inp) {
   const host = inp.closest("dialog[open]") ?? document.body; // dentro la finestra aperta, se no non si può toccare
   if (sug.parentElement !== host) { if (sugOpen()) sug.hidePopover(); host.append(sug); }
   if (!sugOpen()) sug.showPopover();
-  const r = inp.getBoundingClientRect(), below = innerHeight - r.bottom >= sug.offsetHeight + 8 || r.top < sug.offsetHeight + 8;
+  const z = Z(), r = inp.getBoundingClientRect(), sh = sug.offsetHeight * z, below = innerHeight - r.bottom >= sh + 8 || r.top < sh + 8;
   sug.style.minWidth = r.width + "px";
-  sug.style.left = Math.max(8, Math.min(r.left, innerWidth - sug.offsetWidth - 8)) + "px";
-  sug.style.top = (below ? r.bottom + 4 : r.top - sug.offsetHeight - 4) + "px";
+  sug.style.left = Math.max(8, Math.min(r.left, innerWidth - sug.offsetWidth * z - 8)) / z + "px";
+  sug.style.top = (below ? r.bottom + 4 : r.top - sh - 4) / z + "px";
 }
 function sugPick(i) {
   const b = sug.children[i], inp = sugIn;
@@ -1608,8 +1632,9 @@ document.addEventListener("contextmenu", (e) => {
   ctx.innerHTML = `<button type="button" data-ctx="open">↗ Apri nel browser</button><button type="button" data-ctx="copy">⧉ Copia indirizzo</button>`;
   ([...document.querySelectorAll("dialog[open]")].pop() ?? document.body).append(ctx); // dentro la finestra aperta, se no non si può toccare
   ctx.showPopover();
-  ctx.style.left = Math.max(8, Math.min(e.clientX, innerWidth - ctx.offsetWidth - 8)) + "px";
-  ctx.style.top = Math.max(8, Math.min(e.clientY, innerHeight - ctx.offsetHeight - 8)) + "px";
+  const z = Z();
+  ctx.style.left = Math.max(8, Math.min(e.clientX, innerWidth - ctx.offsetWidth * z - 8)) / z + "px";
+  ctx.style.top = Math.max(8, Math.min(e.clientY, innerHeight - ctx.offsetHeight * z - 8)) / z + "px";
 });
 ctx.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ctx]");
@@ -1623,11 +1648,19 @@ dlg.addEventListener("close", () => { draft = null; tdraft = null; pdraft = null
 /* ---------- Cose da fare: semplice checklist ----------
    Tracker type "todo": items:[{id,text,done,due:"AAAA-MM-GG"|"",wait,c (creata, ms),u}] + deleted (come le serie: vince u più recente). */
 const todoSort = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.c || 0) - (b.c || 0);
+// Riquadro colorato della home (come Estratto conto e Settimana), con un numero sotto l'icona
+const tile = (c, icon, n, title, cls = "") => `<span class="cat-tile ${cls}" ${c ? `style="--c:${c}"` : ""} title="${esc(title)}"><span>${icon}</span>${n !== "" ? `<small class="tile-n">${n}</small>` : ""}</span>`;
 function todoCard(t) {
-  const open = t.items.filter((i) => !i.done).sort(todoSort), late = open.filter((i) => i.due && i.due < ymd()).length;
-  return `<span class="todo-peek">${open.slice(0, 3).map((i) => `<span>☐ ${esc(i.text)}</span>`).join("") || "<span>Tutto fatto ✓</span>"}</span>
+  const open = t.items.filter((i) => !i.done), late = open.filter((i) => i.due && i.due < ymd()).length, next = t.proj ? open.filter((i) => i.stage === "next").length : 0;
+  const byCat = [...t.cats, { id: "", name: tdw(t).none, color: "" }].map((x) => [x, open.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id).length]).filter(([x, n]) => n || x.id);
+  const tiles = [
+    ...(t.proj && next ? [tile("var(--mp)", "▶", next, "Nel prossimo prompt")] : []),
+    ...(late ? [tile("var(--wb)", "⏰", late, "Scadute")] : []),
+    ...byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : t.names ? "📋" : "☑", n, x.name, x.id ? "" : "none")),
+  ];
+  return `<span class="card-covers">${tiles.join("") || tile("", t.names ? "📋" : "✓", "", "Vuoto", "none")}</span>
     <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${open.length} da fare${late ? ` · <b>${late} ${late === 1 ? "scaduta" : "scadute"}</b>` : ""}</span>`;
+    <span class="card-sub">${t.names ? `${open.length} ${open.length === 1 ? "nome" : "nomi"}` : `${open.length} da fare${next ? ` · ${next} nel prossimo prompt` : ""}${late ? ` · <b>${late} ${late === 1 ? "scaduta" : "scadute"}</b>` : ""}`}</span>`;
 }
 let odraft = null;
 function renderTodo() {
@@ -1636,35 +1669,298 @@ function renderTodo() {
     app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
         <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
       <main class="wrap"><form id="todo-add" class="todo-add" autocomplete="off">
-        <input id="td-text" class="search" placeholder="Cosa devi fare…" aria-label="Cosa devi fare"><span id="td-catbox"></span><button class="filled">+ Aggiungi</button>
-        <button type="button" class="tonal" data-act="tcats">Categorie</button>
+        <input id="td-text" class="search" placeholder="${tdw(t).ph}" aria-label="${tdw(t).ph}"><span id="td-catbox"></span><button class="filled">+ Aggiungi</button>
+        <button type="button" class="tonal" data-act="tcats">${tdw(t).cats}</button>
         <button type="button" class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></form>
       <div id="todo"></div></main>`;
   }
   $("#sync").innerHTML = syncHtml();
-  const cur = $("#td-cat")?.value || "", catOpt = (v) => `<option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${v === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
-  $("#td-catbox").innerHTML = t.cats.length ? `<select id="td-cat" class="num" aria-label="Categoria">${catOpt(cur)}</select>` : "";
-  const tcat = (i) => t.cats.find((x) => x.id === i.cat);
-  const open = t.items.filter((i) => !i.done).sort(todoSort), done = t.items.filter((i) => i.done).sort((a, b) => b.u - a.u);
-  const row = (i) => `<li class="todo-row"><button class="td-check ${i.done ? "on" : ""}" data-act="td-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.done}"
+  const W = tdw(t), vc = tdView(t);
+  const cur = (vc ?? $("#td-cat")?.value) || "", catOpt = (v) => `<option value="">${W.none}</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${v === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
+  $("#td-catbox").innerHTML = t.cats.length ? `<select id="td-cat" class="num" aria-label="${W.cat}">${catOpt(cur)}</select>` : "";
+  const tcat = (i) => t.cats.find((x) => x.id === i.cat), catId = (i) => tcat(i)?.id || "";
+  const tg = tdTag(t), inView = (i) => tdIn(t, i);
+  const open = t.items.filter((i) => !i.done && inView(i)).sort(todoSort), done = t.items.filter((i) => i.done && inView(i)).sort((a, b) => b.u - a.u);
+  const tags = (i) => (i.tags || []).map((g) => `<span class="td-tag">#${esc(g)}</span>`).join(""),
+    link = (i) => i.url ? `<button type="button" class="x b-move" data-act="li-link" data-url="${esc(i.url)}" title="Apri il link" aria-label="Apri il link di ${esc(i.text)}">🔗</button>` : "";
+  const row = (i, n) => t.names ? `<li class="todo-row"><button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${esc(i.text)}</b>${
+      i.url || i.tags?.length ? `<small>${tags(i)}${esc((i.url || "").replace(/^https:\/\/(www\.)?/, ""))}</small>` : ""}</span></button>${link(i)}</li>`
+    : `<li class="todo-row"><button class="td-check ${i.done ? "on" : ""}" data-act="td-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.done}"
       aria-label="${i.done ? "Da rifare" : "Fatto"}: ${esc(i.text)}">✓</button>
-    <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${esc(i.text)}</b>${i.due || i.wait || (i.done && tcat(i)) ? `<small>${[
+    <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${n >= 0 ? `<span class="td-n">${n + 1}.</span> ` : ""}${esc(i.text)}</b>${i.due || i.wait || i.tags?.length || (i.done && tcat(i)) ? `<small>${tags(i)}${[
       i.done && tcat(i) ? `<span class="dot" style="--c:${col(tcat(i).color)}"></span>${esc(tcat(i).name)}` : "",
-      i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button></li>`;
+      i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button>${link(i)}</li>`;
   // Con delle categorie, le cose da fare stanno in gruppi (nell'ordine delle categorie, poi quelle senza)
-  const groups = t.cats.length ? [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, open.filter((i) => (tcat(i)?.id || "") === x.id)]).filter(([, l]) => l.length) : [[null, open]];
-  $("#todo").innerHTML = `${open.length ? groups.map(([x, l]) => `${x ? `<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>` : ""}
-    <ol class="pays todo">${l.map(row).join("")}</ol>`).join("") : `<ol class="pays todo"><li class="sub">Niente da fare 🎉</li></ol>`}
-    ${done.length ? `<details class="cats-box done-box"><summary>Fatte (${done.length})</summary><ol class="pays todo">${done.map(row).join("")}</ol>
+  const nOpen = (id) => t.items.filter((i) => !i.done && (id === null || catId(i) === id) && (tg === null || i.tags?.includes(tg))).length;
+  const vbtn = (id, label, c) => `<button type="button" class="fchip ${vc === id ? "on" : ""}" aria-pressed="${vc === id}" data-act="td-view" data-v="${id === null ? "*" : esc(id)}">${
+    c !== undefined ? `<span class="dot" style="--c:${col(c) || "var(--muted)"}"></span>` : ""}${esc(label)} <small>${nOpen(id)}</small></button>`;
+  const views = t.cats.length ? (setTimeout(hsAll), `<div class="hscroll td-views"><button type="button" class="hs-btn hs-l" data-act="hs" data-d="-1" aria-label="Categorie precedenti">‹</button>
+    <div class="fchips" role="group" aria-label="Vista">${vbtn(null, "Tutte")}${t.cats.map((x) => vbtn(x.id, x.name, x.color)).join("")}${
+      vc === "" || nOpen("") ? vbtn("", W.none, "") : ""}</div>
+    <button type="button" class="hs-btn hs-r" data-act="hs" data-d="1" aria-label="Altre categorie">›</button></div>`) : "";
+  // Tag: una seconda riga di pulsanti, se qualche voce ne ha (filtra insieme alla categoria)
+  const allTags = tdTags(t), nTag = (g) => t.items.filter((i) => !i.done && (vc === null || catId(i) === vc) && i.tags?.includes(g)).length;
+  const tbtn = (g) => `<button type="button" class="fchip ${tg === g ? "on" : ""}" aria-pressed="${tg === g}" data-act="td-tag" data-v="${g === null ? "*" : esc(g)}">${g === null ? "Tutti i tag" : `#${esc(g)} <small>${nTag(g)}</small>`}</button>`;
+  const tagRow = allTags.length ? `<div class="hscroll td-views"><button type="button" class="hs-btn hs-l" data-act="hs" data-d="-1" aria-label="Tag precedenti">‹</button>
+    <div class="fchips" role="group" aria-label="Tag">${tbtn(null)}${allTags.map(tbtn).join("")}</div>
+    <button type="button" class="hs-btn hs-r" data-act="hs" data-d="1" aria-label="Altri tag">›</button></div>` : "";
+  const groups = t.cats.length && vc === null ? [...t.cats, { id: "", name: W.none, color: "" }].map((x) => [x, open.filter((i) => (tcat(i)?.id || "") === x.id)]).filter(([x, l]) => l.length || (x.id && !t.proj && tg === null)) : [[null, open]]; // le tessere vuote si vedono (non filtrando per tag)
+  if (t.proj) { $("#todo").innerHTML = views + tagRow + projBoard(t, open, done, tcat, vc === null); return; }
+  // Con le categorie e "Tutte": una scheda per categoria, come quelle della home (tocca = solo quella categoria; tieni premuto e trascina = sposta)
+  const catCard = ([x, l]) => { const lt = l.filter((i) => i.due && i.due < ymd()).length;
+    return `<button type="button" class="card cat-card" style="--c:${col(x.color) || "var(--m4)"}" data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>
+      <span class="card-covers">${tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : t.names ? "📋" : "☑", "", x.name, x.id ? "" : "none")}
+        <span class="cat-peek">${l.slice(0, 4).map((i) => `<span>${t.names ? "" : "☐ "}${esc(i.text)}</span>`).join("") || `<span class="sub">Vuota</span>`}</span></span>
+      <span class="card-name">${esc(x.name)}</span>
+      <span class="card-sub">${t.names ? `${l.length} ${l.length === 1 ? "nome" : "nomi"}` : `${l.length} da fare`}${lt ? ` · <b>${lt} ${lt === 1 ? "scaduta" : "scadute"}</b>` : ""}</span></button>`; };
+  $("#todo").innerHTML = `${views}${tagRow}${open.length ? (groups[0][0] ? `<div class="home cat-cards" data-sort="cats">${groups.map(catCard).join("")}</div>` : groups.map(([, l]) => `<ol class="pays todo">${l.map((i) => row(i, -1)).join("")}</ol>`).join("")) : `<ol class="pays todo"><li class="sub">${t.names ? "Ancora nessun nome: scrivilo qui sopra." : "Niente da fare 🎉"}</li></ol>`}
+    ${done.length ? `<details class="cats-box done-box"><summary>Fatte (${done.length})</summary><ol class="pays todo">${done.map((i) => row(i, -1)).join("")}</ol>
       <div class="actions"><span class="grow"></span><button class="text danger" data-act="td-clear">Togli le fatte</button></div></details>` : ""}`;
 }
+/* Schede da spostare (home e categorie di Cose da fare / Liste): tieni premuto mezzo secondo e trascina, come i giochi di Frugames.
+   Contenitore [data-sort="home"|"cats"], schede .card[data-drag=id]. L'ordine si salva in db.order (home) o in t.cats + catsU (categorie). */
+let cdrag = null, cdragNoClick = 0;
+document.addEventListener("pointerdown", (e) => {
+  const c = e.target.closest?.("[data-sort] > .card[data-drag]");
+  if (!c || e.button > 0) return;
+  const r = c.getBoundingClientRect(), d = cdrag = { c, x: e.clientX, y: e.clientY, gx: e.clientX - r.left, gy: e.clientY - r.top, on: false };
+  d.timer = setTimeout(() => { d.on = true; c.classList.add("is-dragging"); c.parentNode.classList.add("is-sorting"); cdragFollow(d, d.x, d.y); navigator.vibrate?.(30); }, 450);
+});
+function cdragFollow(d, x, y) { // la scheda presa sta sotto il dito (offsetLeft/Top non sentono il transform)
+  const box = d.c.parentNode.getBoundingClientRect();
+  const z = Z();
+  d.c.style.transform = `translate(${(x - d.gx - box.left) / z - d.c.offsetLeft}px, ${(y - d.gy - box.top) / z - d.c.offsetTop}px) scale(1.04)`;
+}
+document.addEventListener("pointermove", (e) => {
+  const d = cdrag;
+  if (!d) return;
+  if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) { clearTimeout(d.timer); cdrag = null; } return; }
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card[data-drag]");
+  if (over && over !== d.c && over.parentNode === d.c.parentNode && !over.getAnimations().some((a) => a.id === "card-slide")) {
+    const others = [...over.parentNode.children].filter((x) => x !== d.c), before = others.map((x) => x.getBoundingClientRect()), list = [...over.parentNode.children];
+    over.parentNode.insertBefore(d.c, list.indexOf(over) > list.indexOf(d.c) ? over.nextSibling : over);
+    if (!calm()) others.forEach((x, i) => { const now = x.getBoundingClientRect(), dx = (before[i].left - now.left) / Z(), dy = (before[i].top - now.top) / Z();
+      if (dx || dy) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)", id: "card-slide" }); });
+  }
+  cdragFollow(d, e.clientX, e.clientY);
+});
+function cdragDrop() {
+  const d = cdrag;
+  cdrag = null;
+  if (!d) return;
+  clearTimeout(d.timer);
+  if (!d.on) return;
+  cdragNoClick = Date.now();
+  const box = d.c.parentNode, ids = [...box.querySelectorAll(".card[data-drag]")].map((x) => x.dataset.drag), now = Date.now();
+  d.c.classList.remove("is-dragging"); box.classList.remove("is-sorting"); d.c.style.transform = "";
+  if (box.dataset.sort === "home") {
+    const all = homeOrder().map((t) => t.id).filter((id) => !ids.includes(id)); // le nascoste restano in fondo
+    if ((db.order?.ids || []).join() !== [...ids, ...all].join()) { db.order = { ids: [...ids, ...all], u: now }; persist(); }
+  } else {
+    const t = tr(), cats = ids.map((id) => t.cats.find((x) => x.id === id)).filter(Boolean);
+    if (cats.length === t.cats.length && cats.map((x) => x.id).join() !== t.cats.map((x) => x.id).join()) { t.cats = cats; t.catsU = now; persist(); }
+  }
+  render();
+}
+addEventListener("pointerup", cdragDrop);
+addEventListener("pointercancel", cdragDrop);
+document.addEventListener("touchmove", (e) => { if (cdrag?.on) e.preventDefault(); }, { passive: false }); // trascinando, la pagina non scorre
+document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("[data-sort] > .card[data-drag]")) e.preventDefault(); });
+addEventListener("click", (e) => { if (Date.now() - cdragNoClick < 500 && e.target.closest?.("[data-sort] > .card")) { e.stopPropagation(); e.preventDefault(); } }, true); // lasciata, non si apre
+
+/* ---------- Cibo: Spesa, Dispensa e Menù della dieta (tracker type "cibo", id "cibo") ----------
+   items: {id, kind:"spesa", name, u} | {id, kind:"disp", name, cat, st:"ok"|"low"|"out", u}
+          | {id:"m-<giorno 0-6>-<pasto>", kind:"pasto", day, meal, note, ing:[nomi], u}
+   cats/catsU = categorie della dispensa (blocco unico, come Cose da fare). Ingredienti ↔ dispensa per nome, senza maiuscole. */
+const MEALS = [["colazione", "Colazione"], ["spuntino", "Spuntino"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"]];
+const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const DST = { ok: "C'è", low: "Sta finendo", out: "Finito" };
+const lc = (x) => String(x).trim().toLowerCase();
+const cKind = (t, k) => t.items.filter((i) => i.kind === k);
+const dispOf = (t, name) => cKind(t, "disp").find((i) => lc(i.name) === lc(name));
+const inSpesa = (t, name) => cKind(t, "spesa").some((i) => lc(i.name) === lc(name));
+// Un ingrediente "manca" se non è in dispensa o è finito; "low" se sta finendo
+const ingSt = (t, name) => { const d = dispOf(t, name); return !d || d.st === "out" ? "out" : d.st === "low" ? "low" : "ok"; };
+const pastoOf = (t, d, m) => t.items.find((i) => i.id === `m-${d}-${m}`);
+const pastoSt = (t, p) => { const x = (p?.ing || []).map((n) => ingSt(t, n)); return x.includes("out") ? "out" : x.includes("low") ? "low" : ""; };
+const todayIdx = () => (new Date().getDay() + 6) % 7;
+function ciboCard(t) {
+  const sp = cKind(t, "spesa"), d = cKind(t, "disp"), fin = d.filter((i) => i.st !== "ok").length, outN = d.filter((i) => i.st === "out").length;
+  const oggi = MEALS.map(([k]) => pastoSt(t, pastoOf(t, todayIdx(), k))), ms = oggi.includes("out") ? "bad" : oggi.includes("low") ? "mid" : "good";
+  return `<span class="card-covers">${tile("#2196f3", "🛒", sp.length, "Da comprare")}${tile("", "🏠", fin || "✓", "Dispensa", outN ? "bad" : fin ? "mid" : "good")}${
+    tile("", "📅", DAYS[todayIdx()].slice(0, 3), "Menù di oggi", ms)}</span>
+    <span class="card-name">${esc(t.name)}</span>
+    <span class="card-sub">${sp.length} da comprare${fin ? ` · ${fin} da ricomprare in dispensa` : ""}</span>`;
+}
+function renderCibo() {
+  const t = tr(), tab = ["spesa", "disp", "menu"].includes(pref.ciboTab) ? pref.ciboTab : "spesa";
+  if (!$("#cibo")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header><main class="wrap"><div id="cibo"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const sp = cKind(t, "spesa"), disp = cKind(t, "disp"), out = disp.filter((i) => i.st !== "ok").length;
+  const names = [...new Map([...disp, ...sp].map((i) => [lc(i.name), i.name])).values()].sort((a, b) => a.localeCompare(b, "it"));
+  const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="cibo-tab" data-v="${k}">${l}</button>`;
+  let body = "";
+  if (tab === "spesa") body = `<form id="sp-add" class="todo-add" autocomplete="off"><input id="sp-text" class="search" data-list="cibi" placeholder="Cosa devi comprare…" aria-label="Cosa devi comprare">
+      <button class="filled">+ Aggiungi</button></form>
+    <ol class="pays todo">${sp.map((i) => { const d = dispOf(t, i.name); return `<li class="todo-row"><button class="td-check" data-act="sp-buy" data-id="${esc(i.id)}" aria-label="Comprato: ${esc(i.name)}" title="Comprato: va in dispensa">✓</button>
+        <span class="sp-name"><b>${esc(i.name)}</b>${d ? `<small>in dispensa: ${DST[d.st] || DST.ok}</small>` : ""}</span>
+        <button type="button" class="x" data-act="sp-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.name)} dalla spesa">×</button></li>`; }).join("") || `<li class="sub">Lista della spesa vuota 🎉</li>`}</ol>`;
+  else if (tab === "disp") {
+    const cur = $("#dp-cat")?.value || "";
+    const groups = [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, disp.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id)
+      .sort((a, b) => a.name.localeCompare(b.name, "it"))]).filter(([, l]) => l.length);
+    body = `<form id="dp-add" class="todo-add" autocomplete="off"><input id="dp-text" class="search" data-list="cibi" placeholder="Cosa hai in casa…" aria-label="Cosa hai in casa">
+        ${t.cats.length ? `<span id="td-catbox"><select id="dp-cat" class="num" aria-label="Categoria"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${cur === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span>` : ""}
+        <button class="filled">+ Aggiungi</button><button type="button" class="tonal" data-act="tcats">Categorie</button></form>
+      ${groups.map(([x, l]) => `<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>
+        <ol class="pays">${l.map((i) => `<li class="disp-row"><button type="button" class="dp-name" data-act="dp-edit" data-id="${esc(i.id)}">${esc(i.name)}</button>
+          <span class="dp-st" role="group" aria-label="Stato di ${esc(i.name)}">${Object.entries(DST).map(([k, l]) => `<button type="button" class="${(i.st || "ok") === k ? "on" : ""}" aria-pressed="${(i.st || "ok") === k}"
+            data-act="dp-st" data-id="${esc(i.id)}" data-v="${k}">${l}</button>`).join("")}</span></li>`).join("")}</ol>`).join("") || `<ol class="pays"><li class="sub">Dispensa vuota: scrivi qui sopra cosa hai in casa.</li></ol>`}`;
+  } else body = `<div class="menu-days">${DAYS.map((dn, di) => `<section class="menu-day ${di === todayIdx() ? "today" : ""}"><h3 class="td-cat">${dn}${di === todayIdx() ? " <small>(oggi)</small>" : ""}</h3>
+      <ol class="pays">${MEALS.map(([k, n]) => { const p = pastoOf(t, di, k), st = pastoSt(t, p); return `<li><button type="button" class="pay meal ${st ? "m-" + st : ""}" data-act="ml-edit" data-d="${di}" data-m="${k}">
+        <span class="pay-w"><b>${n}${st ? ` <small class="ml-warn">${st === "out" ? "manca qualcosa" : "qualcosa sta finendo"}</small>` : ""}</b>${p?.note ? `<small class="ml-note">${esc(p.note)}</small>` : ""}${
+        p?.ing?.length ? `<span class="chips">${p.ing.map((x) => `<span class="chip ing-${ingSt(t, x)}">${esc(x)}</span>`).join("")}</span>` : ""}${!p?.note && !p?.ing?.length ? `<small>+ scrivi</small>` : ""}</span></button></li>`; }).join("")}</ol></section>`).join("")}</div>`;
+  $("#cibo").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("spesa", `🛒 Spesa (${sp.length})`)}${tabBtn("disp", `🏠 Dispensa${out ? ` (${out})` : ""}`)}${tabBtn("menu", "📅 Menù")}</div>
+    ${body}<datalist id="cibi">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+}
+const cAdd = (t, o) => { const it = { id: uid(), ...o, u: Date.now() }; t.items.push(it); return it; };
+const ingChip = (t, x) => (x.trim() ? `<span class="chip ing-${ingSt(t, x)}">${ingSt(t, x) === "out" ? (dispOf(t, x) ? "finito" : "non in dispensa") : DST[ingSt(t, x)]}</span>` : `<span></span>`);
+function renderMeal() {
+  const m = mdraft, t = tr();
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${DAYS[m.day]} · ${MEALS.find(([k]) => k === m.meal)[1]}</h2>
+    <label class="f"><span>Cosa mangiare</span><textarea id="ml-note" rows="7">${esc(m.note)}</textarea></label>
+    <h3 class="td-cat">Ingredienti</h3>
+    ${m.ing.map((x, i) => `<div class="ml-ing"><input class="num" data-ing="${i}" data-list="cibi" value="${esc(x)}" aria-label="Ingrediente ${i + 1}" placeholder="es. riso basmati" autocomplete="off">
+      ${ingChip(t, x)}
+      <button type="button" class="x" data-act="ml-ing-del" data-i="${i}" aria-label="Togli l'ingrediente">×</button></div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="ml-ing-add">+ Ingrediente</button></div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
+      <button type="button" class="filled" data-act="ml-save">Salva</button></div></form>`;
+}
+let mdraft = null;
+dlg.addEventListener("input", (e) => {
+  if (!mdraft) return;
+  if (e.target.id === "ml-note") mdraft.note = e.target.value;
+  else if (e.target.dataset.ing) mdraft.ing[+e.target.dataset.ing] = e.target.value;
+});
+dlg.addEventListener("change", (e) => { if (mdraft && e.target.dataset.ing) e.target.nextElementSibling.outerHTML = ingChip(tr(), e.target.value); }); // aggiorna "c'è / finito" accanto
+app.addEventListener("submit", (e) => {
+  if (e.target.id !== "sp-add" && e.target.id !== "dp-add") return;
+  e.preventDefault();
+  const t = tr(), sp = e.target.id === "sp-add", inp = $(sp ? "#sp-text" : "#dp-text"), name = inp.value.trim();
+  if (!name) return;
+  if (sp) { if (inSpesa(t, name)) return toast("È già nella spesa"); cAdd(t, { kind: "spesa", name }); toast("Aggiunto ✓"); }
+  else {
+    const d = dispOf(t, name), cat = $("#dp-cat")?.value || "";
+    if (d) Object.assign(d, { st: "ok", cat: cat || d.cat, u: Date.now() }); else cAdd(t, { kind: "disp", name, cat, st: "ok" });
+    toast(d ? "C'era già: ora «c'è» ✓" : "In dispensa ✓");
+  }
+  persist(); renderCibo();
+  $(sp ? "#sp-text" : "#dp-text").value = "";
+  if (matchMedia("(pointer: fine)").matches) $(sp ? "#sp-text" : "#dp-text").focus();
+});
+Object.assign(act, {
+  "cibo-tab"(b) { pref.ciboTab = b.dataset.v; savePref(); renderCibo(); if (b.dataset.v === "menu") $(".menu-day.today")?.scrollIntoView({ block: "start" }); },
+  "sp-buy"(b) { // comprato: esce dalla spesa e in dispensa diventa "c'è"
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id), d = dispOf(t, i.name);
+    todoDel(t, [i.id]);
+    if (d) Object.assign(d, { st: "ok", u: Date.now() }); else cAdd(t, { kind: "disp", name: i.name, cat: "", st: "ok" });
+    persist(); renderCibo(); toast("Comprato: in dispensa ✓");
+  },
+  async "sp-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (!(await ask(`Togliere "${i.name}" dalla spesa?`, { ok: "Togli" }))) return;
+    todoDel(t, [i.id]); persist(); renderCibo();
+  },
+  async "dp-st"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id), st = b.dataset.v;
+    if ((i.st || "ok") === st) return;
+    i.st = st; i.u = Date.now(); persist(); renderCibo();
+    if (st !== "ok" && !inSpesa(t, i.name) && await ask(`"${i.name}" ${st === "out" ? "è finito" : "sta finendo"}: lo metto nella lista della spesa?`, { ok: "Metti nella spesa", cancel: "No" })) {
+      cAdd(t, { kind: "spesa", name: i.name }); persist(); renderCibo(); toast("Nella spesa ✓");
+    }
+  },
+  "dp-edit"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>In dispensa</h2>
+      <label class="f"><span>Nome</span><input id="dpe-name" value="${esc(i.name)}" autocomplete="off"></label>
+      ${t.cats.length ? `<label class="f"><span>Categoria</span><select id="dpe-cat"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${i.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="actions"><button type="button" class="text danger" data-act="dp-del" data-id="${esc(i.id)}">Elimina</button><span class="grow"></span>
+        <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="dp-save" data-id="${esc(i.id)}">Salva</button></div></form>`;
+    dlg.showModal();
+  },
+  "dp-save"(b) {
+    const i = tr().items.find((x) => x.id === b.dataset.id), name = $("#dpe-name").value.trim();
+    if (!name) return ask("Scrivi il nome.", { cancel: null });
+    Object.assign(i, { name, cat: $("#dpe-cat")?.value ?? i.cat, u: Date.now() }); persist(); dlg.close(); renderCibo();
+  },
+  async "dp-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (!(await ask(`Togliere "${i.name}" dalla dispensa?`, { ok: "Togli" }))) return;
+    todoDel(t, [i.id]); persist(); dlg.close(); renderCibo();
+  },
+  "ml-edit"(b) {
+    const d = +b.dataset.d, m = b.dataset.m, p = pastoOf(tr(), d, m);
+    mdraft = { day: d, meal: m, note: p?.note || "", ing: [...(p?.ing || [])] }; renderMeal(); dlg.showModal();
+  },
+  "ml-ing-add"() { mdraft.ing.push(""); renderMeal(); dlg.querySelector(`[data-ing="${mdraft.ing.length - 1}"]`)?.focus(); },
+  "ml-ing-del"(b) { mdraft.ing.splice(+b.dataset.i, 1); renderMeal(); },
+  "ml-save"() {
+    const t = tr(), id = `m-${mdraft.day}-${mdraft.meal}`, p = t.items.find((x) => x.id === id);
+    const v = { note: mdraft.note.trim(), ing: [...new Set(mdraft.ing.map((x) => x.trim()).filter(Boolean))], u: Date.now() };
+    if (p) Object.assign(p, v); else t.items.push({ id, kind: "pasto", day: mdraft.day, meal: mdraft.meal, ...v });
+    persist(); dlg.close(); renderCibo(); toast("Salvato ✓");
+  },
+});
+dlg.addEventListener("close", () => { mdraft = null; });
+
+/* Progetti = bacheca come le card di uno sviluppo: Da fare → Prossimo prompt → Fatte.
+   item.stage: "" (da fare) | "next" (prossimo prompt); fatta = done (lo stage resta: "Rifai" la rimette dov'era). */
+function projBoard(t, open, done, tcat, all) {
+  const btn = (i, to, ic, label) => `<button type="button" class="x b-move" data-act="td-stage" data-id="${esc(i.id)}" data-to="${to}" title="${label}" aria-label="${label}: ${esc(i.text)}">${ic}</button>`;
+  const card = (i, n, btns) => `<li class="todo-row bcard"><button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w">
+      <b>${n >= 0 ? `<span class="td-n">${n + 1}.</span> ` : ""}${esc(i.text)}</b>${(all && tcat(i)) || i.due || i.wait ? `<small>${[
+      all && tcat(i) ? `<span class="dot" style="--c:${col(tcat(i).color)}"></span>${esc(tcat(i).name)}` : "",
+      i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button>
+    <span class="b-btns">${btns(i)}</span></li>`;
+  const col3 = (cls, title, l, btns, empty, extra = "") => `<section class="bcol ${cls}"><h3 class="td-cat">${title} <small>(${l.length})</small></h3>
+    <ol class="pays todo">${l.map((i, n) => card(i, cls === "b-todo" ? n : -1, btns)).join("") || `<li class="sub">${empty}</li>`}</ol>${extra}</section>`;
+  return `<div class="board">
+    ${col3("b-todo", "Da fare", open.filter((i) => i.stage !== "next"), (i) => btn(i, "next", "→", "Al prossimo prompt"), "Niente da fare 🎉")}
+    ${col3("b-next", "Prossimo prompt", open.filter((i) => i.stage === "next"), (i) => btn(i, "todo", "←", "Torna in Da fare") + btn(i, "done", "✓", "Fatta"), "Sposta qui con → le cose da fare nel prossimo prompt")}
+    ${col3("b-done", "Fatte", done, (i) => btn(i, "undo", "↩", "Rifai"), "Ancora niente",
+      done.length ? `<div class="actions"><span class="grow"></span><button class="text danger" data-act="td-clear">Togli le fatte</button></div>` : "")}</div>`;
+}
+act["td-stage"] = (b) => {
+  const i = tr().items.find((x) => x.id === b.dataset.id), to = b.dataset.to;
+  if (to === "done" || to === "undo") i.done = to === "done"; else i.stage = to === "next" ? "next" : "";
+  i.u = Date.now(); persist(); renderTodo();
+  toast({ next: "Nel prossimo prompt ✓", todo: "In Da fare", done: "Fatta ✓", undo: "Da rifare" }[to]);
+};
+// Vista per categoria/progetto (di questo dispositivo, per lista): null = tutte, "" = senza
+function tdView(t) { const v = pref.tdView?.[t.id]; return t.cats.length && (v === "" || t.cats.some((x) => x.id === v)) ? v : null; }
+// Tag delle voci (item.tags = ["salotto", …]): vista per dispositivo in pref.tdTag[id tracker], null = tutti
+const tdTags = (t) => [...new Set(t.items.flatMap((i) => i.tags || []))].sort((a, b) => a.localeCompare(b, "it"));
+function tdTag(t) { const v = pref.tdTag?.[t.id]; return v != null && tdTags(t).includes(v) ? v : null; }
+function tdIn(t, i) { const vc = tdView(t), tg = tdTag(t); return (vc === null || (t.cats.some((x) => x.id === i.cat) ? i.cat : "") === vc) && (tg === null || !!i.tags?.includes(tg)); }
+const tagsParse = (s) => s.split(",").map((g) => g.trim().replace(/^#+/, "").trim()).filter((g, k, l) => g && l.findIndex((h) => h.toLowerCase() === g.toLowerCase()) === k); // senza doppioni (vale il primo)
+act["td-tag"] = (b) => { pref.tdTag = { ...pref.tdTag, [tr().id]: b.dataset.v === "*" ? null : b.dataset.v }; savePref(); renderTodo(); };
+act["td-tagadd"] = (b) => { const f = dlg.querySelector('[data-o="tagsTxt"]'), l = tagsParse(f.value);
+  if (!l.some((g) => g.toLowerCase() === b.dataset.tag.toLowerCase())) f.value = [...l, b.dataset.tag].join(", ");
+  odraft.tagsTxt = f.value; f.dispatchEvent(new Event("input", { bubbles: true })); };
+act["td-view"] = (b) => { const v = b.dataset.v === "*" ? null : b.dataset.v; pref.tdView = { ...pref.tdView, [tr().id]: v }; savePref(); if ($("#td-cat")) $("#td-cat").value = v || ""; renderTodo(); };
 function renderTodoEdit() {
   const o = odraft;
-  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Cosa da fare</h2>
-    <label class="f"><span>Cosa</span><input data-o="text" value="${esc(o.text)}" autocomplete="off"></label>
-    <div class="grid2"><label class="f"><span>Entro (se c'è)</span><input type="date" data-o="due" value="${esc(o.due || "")}"></label>
-      <label class="f"><span>In attesa di</span><input data-o="wait" value="${esc(o.wait || "")}" placeholder="es. risposta del medico" autocomplete="off"></label></div>
-    ${tr().cats.length ? `<label class="f"><span>Categoria</span><select data-o="cat"><option value="">Senza categoria</option>${tr().cats.map((x) =>
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${tr().names ? "Nome" : "Cosa da fare"}</h2>
+    <label class="f"><span>${tr().names ? "Nome" : "Cosa"}</span><input data-o="text" value="${esc(o.text)}" autocomplete="off"></label>
+    ${tr().names ? "" : `<div class="grid2"><label class="f"><span>Entro (se c'è)</span><input type="date" data-o="due" value="${esc(o.due || "")}"></label>
+      <label class="f"><span>In attesa di</span><input data-o="wait" value="${esc(o.wait || "")}" placeholder="es. risposta del medico" autocomplete="off"></label></div>`}
+    <label class="f"><span>Link (se c'è)</span><input data-o="url" type="url" inputmode="url" value="${esc(o.url || "")}" placeholder="https://…" autocomplete="off"></label>
+    <label class="f"><span>Tag (separati da virgola)</span><input data-o="tagsTxt" value="${esc(o.tagsTxt)}" placeholder="es. salotto, regali" autocomplete="off"></label>
+    ${tdTags(tr()).length ? `<div class="chips td-tagpick" role="group" aria-label="Aggiungi un tag già usato">${tdTags(tr()).map((g) => `<button type="button" class="fchip" data-act="td-tagadd" data-tag="${esc(g)}">+ #${esc(g)}</button>`).join("")}</div>` : ""}
+    ${tr().cats.length ? `<label class="f"><span>${tdw(tr()).cat}</span><select data-o="cat"><option value="">${tdw(tr()).none}</option>${tr().cats.map((x) =>
       `<option value="${esc(x.id)}" ${o.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
     <div class="actions"><button type="button" class="text danger" data-act="td-del">Elimina</button><span class="grow"></span>
       <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="td-save">Salva</button></div></form>`;
@@ -1677,20 +1973,20 @@ app.addEventListener("submit", (e) => {
   if (!text) return;
   const now = Date.now();
   tr().items.push({ id: uid(), text, done: false, due: "", wait: "", cat: $("#td-cat")?.value || "", c: now, u: now });
-  persist(); renderTodo(); toast("Aggiunta ✓");
+  persist(); renderTodo(); toast(tr().names ? "Aggiunto ✓" : "Aggiunta ✓");
   $("#td-text").value = "";
   if (matchMedia("(pointer: fine)").matches) $("#td-text").focus();
 });
 function renderTodoCats() {
-  const t = tr(), n = (id) => t.items.filter((i) => i.cat === id).length;
-  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Categorie delle cose da fare</h2>
+  const t = tr(), W = tdw(t), n = (id) => t.items.filter((i) => i.cat === id).length;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${t.proj ? "Progetti" : t.type === "cibo" ? "Categorie della dispensa" : t.names ? "Categorie delle liste" : "Categorie delle cose da fare"}</h2>
     ${tdraft.map((x, i) => `<div class="tier-edit cat-edit"><input type="color" value="${col(x.color)}" data-t="${i}.color" aria-label="Colore">
-        <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="es. Casa">
-        <span class="sub grow">${n(x.id)} cose</span>
+        <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="${W.ex}">
+        <span class="sub grow">${n(x.id)} ${t.type === "cibo" ? "voci" : t.names ? "nomi" : "cose"}</span>
         <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="Su" ${i ? "" : "disabled"}>↑</button>
         <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="1" aria-label="Giù" ${i < tdraft.length - 1 ? "" : "disabled"}>↓</button>
-        <button type="button" class="x" data-act="cat-del" data-i="${i}" aria-label="Togli">×</button></div>`).join("") || `<p class="sub">Ancora nessuna categoria.</p>`}
-    <div><button type="button" class="tonal small" data-act="cat-add">+ Nuova categoria</button></div>
+        <button type="button" class="x" data-act="cat-del" data-i="${i}" aria-label="Togli">×</button></div>`).join("") || `<p class="sub">${W.nocats}</p>`}
+    <div><button type="button" class="tonal small" data-act="cat-add">${W.add}</button></div>
     <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
       <button type="button" class="filled" data-act="tcats-save">Salva</button></div></form>`;
 }
@@ -1699,17 +1995,21 @@ Object.assign(act, {
   tcats() { tdraft = structuredClone(tr().cats); renderTodoCats(); dlg.showModal(); },
   "tcats-save"() {
     const t = tr(), now = Date.now();
-    if (tdraft.some((x) => !x.name.trim())) return ask("Dai un nome a ogni categoria (o toglila con ×).", { cancel: null });
+    if (tdraft.some((x) => !x.name.trim())) return ask(t.proj ? "Dai un nome a ogni progetto (o toglilo con ×)." : "Dai un nome a ogni categoria (o toglila con ×).", { cancel: null });
     t.cats = tdraft.map(({ id, name, color }) => ({ id, name: name.trim(), color })); t.catsU = now;
     for (const i of t.items) if (i.cat && !t.cats.some((x) => x.id === i.cat)) { i.cat = ""; i.u = now; } // categoria tolta: "Senza categoria"
-    persist(); dlg.close(); renderTodo();
+    persist(); dlg.close(); render();
   },
   "td-tog"(b) { const i = tr().items.find((x) => x.id === b.dataset.id); i.done = !i.done; i.u = Date.now(); persist(); renderTodo(); if (i.done) toast("Fatto ✓"); },
-  "td-edit"(b) { odraft = structuredClone(tr().items.find((x) => x.id === b.dataset.id)); renderTodoEdit(); dlg.showModal(); },
+  "li-link"(b) { openWeb(b.dataset.url); },
+  "td-edit"(b) { odraft = structuredClone(tr().items.find((x) => x.id === b.dataset.id)); odraft.tagsTxt = (odraft.tags || []).join(", "); renderTodoEdit(); dlg.showModal(); },
   "td-save"() {
     const t = tr(), i = t.items.find((x) => x.id === odraft.id);
-    if (!odraft.text.trim()) return ask("Scrivi cosa devi fare.", { cancel: null });
-    if (i) Object.assign(i, { text: odraft.text.trim(), due: odraft.due || "", wait: odraft.wait.trim(), cat: odraft.cat || "", u: Date.now() });
+    if (!odraft.text.trim()) return ask(t.names ? "Scrivi il nome." : "Scrivi cosa devi fare.", { cancel: null });
+    let url = (odraft.url || "").trim();
+    if (url && !/^[a-z]+:\/\//i.test(url)) url = "https://" + url; // "www.sito.it" → https://www.sito.it
+    if (url && !httpsUrl(url)) return ask("Il link deve iniziare con https://", { cancel: null });
+    if (i) Object.assign(i, { text: odraft.text.trim(), due: odraft.due || "", wait: (odraft.wait || "").trim(), cat: odraft.cat || "", url, tags: tagsParse(odraft.tagsTxt || ""), u: Date.now() });
     persist(); dlg.close(); renderTodo();
   },
   async "td-del"() {
@@ -1717,7 +2017,8 @@ Object.assign(act, {
     todoDel(tr(), [odraft.id]); persist(); dlg.close(); renderTodo();
   },
   async "td-clear"() {
-    const ids = tr().items.filter((i) => i.done).map((i) => i.id);
+    const t = tr(); // solo quelle della vista (categoria e tag)
+    const ids = t.items.filter((i) => i.done && tdIn(t, i)).map((i) => i.id);
     if (!(await ask(`Togliere ${ids.length === 1 ? "la cosa fatta" : `le ${ids.length} cose fatte`} dall'elenco?`, { ok: "Togli" }))) return;
     todoDel(tr(), ids); persist(); renderTodo();
   },
@@ -1913,9 +2214,9 @@ Object.assign(act, {
     wpick.innerHTML = `<span class="wpick-t">${esc(m)}</span>${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="wcell v${n} ${cur === n ? "sel" : ""}" data-n="${n}" aria-pressed="${cur === n}">${n}</button>`).join("")}
       <button type="button" class="wclear" data-n="0">Togli</button>`;
     document.body.append(wpick); wpick.showPopover();
-    const r = b.getBoundingClientRect(), h = wpick.offsetHeight, w = wpick.offsetWidth;
-    wpick.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
-    wpick.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
+    const z = Z(), r = b.getBoundingClientRect(), h = wpick.offsetHeight * z, w = wpick.offsetWidth * z;
+    wpick.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) / z + "px";
+    wpick.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) / z + "px";
     wpick.querySelector(".sel, [data-n]").focus();
   },
   "w-x"(b) {
@@ -1992,13 +2293,15 @@ app.addEventListener("pointermove", (e) => {
   drag.li.style.setProperty("--c", getComputedStyle(drag.li.closest(".tier")).getPropertyValue("--c"));
 });
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Ingrandimento dello schermo grande (index.html, html { zoom }): mouse e getBoundingClientRect sono in pixel dello schermo, offset*/style in pixel della pagina
+const Z = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 /* Le righe vicine scivolano al loro nuovo posto invece di saltare (si misura prima e dopo lo spostamento). */
 function flip(move) {
   const rows = calm() ? [] : [...document.querySelectorAll("#list .row")];
   const before = new Map(rows.map((r) => [r, r.getBoundingClientRect().top]));
   move();
   for (const r of rows) {
-    const d = before.get(r) - r.getBoundingClientRect().top;
+    const d = (before.get(r) - r.getBoundingClientRect().top) / Z();
     if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
   }
 }
@@ -2048,7 +2351,8 @@ const gh = (method, body) => fetch(`https://api.github.com/repos/${cfg.repo}/con
 function merge(a, b) {
   const ids = [...new Set([...a.trackers, ...b.trackers].map((t) => t.id))];
   const look = ((a.look?.u || 0) >= (b.look?.u || 0) ? a.look : b.look) || undefined;
-  return { app: "fulltrak", v: 1, look, trackers: ids.map((id) => {
+  const order = ((a.order?.u || 0) >= (b.order?.u || 0) ? a.order : b.order) || undefined; // ordine delle schede in home (blocco unico)
+  return { app: "fulltrak", v: 1, look, order, trackers: ids.map((id) => {
     const x = a.trackers.find((t) => t.id === id), y = b.trackers.find((t) => t.id === id);
     if (!x || !y) return x || y;
     const deleted = { ...y.deleted };
@@ -2064,7 +2368,7 @@ function merge(a, b) {
       for (const [k, v] of Object.entries(x.months || {})) if ((v.u || 0) >= (months[k]?.u || 0)) months[k] = v;
       return { ...base, cats: cw.cats, catsU: cw.catsU, saveGoal: cw.saveGoal, months };
     }
-    if (x.type === "todo") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
+    if (x.type === "todo" || x.type === "cibo") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
     if (x.type === "week") { // giorno per giorno e settimana per settimana
       const byU = (p, q) => { const o = { ...q }; for (const [k, v] of Object.entries(p || {})) if ((v.u || 0) >= (o[k]?.u || 0)) o[k] = v; return o; };
       const vw = (x.vociU || 0) >= (y.vociU || 0) ? x : y; // voci: blocco unico
@@ -2152,6 +2456,8 @@ window.FT_SELFTEST = () => {
   console.assert(wc.sgarri === 3 && wc.insta === 46 && wc.film === 1 && wc.sport === 2 && weekCalc(wt, "2026-11-30").old && !weekCalc(wt, "2026-11-23"), "settimana: totali");
   const wm = merge({ trackers: [{ ...wt, vociU: 5, days: { ...wt.days, "2026-12-07": { film: true, u: 9 } } }] }, { trackers: [{ ...wt, voci: [], vociU: 3, days: { "2026-12-09": { bagno: true, u: 1 } } }] }).trackers[0];
   console.assert(Object.keys(wm.days).length === 3 && !wm.days["2026-12-07"].sgarri && wm.weeks["2026-11-30"].note === "x" && wm.voci.length === 10, "settimana: unione");
+  { const d = normalize(normalize({ trackers: [] })); console.assert(d.trackers.filter((t) => t.id === "progetti").length === 1 && d.trackers.find((t) => t.id === "progetti").cats.length === 2, "progetti: una lista sola"); }
+  console.assert(tagsParse(" #Salotto, cucina,salotto ,, ").join() === "Salotto,cucina", "tag: lettura");
   console.assert([{ due: "", c: 1 }, { due: "2026-12-20", c: 3 }, { due: "2026-12-01", c: 2 }].sort(todoSort).map((x) => x.c).join() === "2,3,1", "cose da fare: ordine");
   return "ok";
 };

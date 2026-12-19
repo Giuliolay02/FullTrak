@@ -2,6 +2,23 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.7 — 19 dicembre 2026
+- Tag in Cose da fare e Liste: tocca una voce e scrivi i tag separati da virgola (o tocca uno di quelli già usati). Sotto le categorie compare una riga di tag: toccane uno per vedere solo quelle voci.
+- Anche le cose da fare possono avere un link: 🔗 accanto lo apre.
+- Le schede delle categorie non coprono più le prime voci con il riquadro colorato.
+- Misure adatte allo schermo: sul PC la pagina è più larga, e sugli schermi grandi (da 1500 punti di larghezza in su, come una TV o un monitor grande) tutto diventa più grande insieme, testi, pulsanti e finestre, invece di restare una striscia piccola in mezzo. Sul telefono non cambia niente.
+- Cose da fare e Liste: con le categorie, ogni categoria è una scheda come quelle della home, col riquadro colorato, le prime voci e quante sono (anche quelle vuote). Toccala per vedere solo quella categoria.
+- Schede da spostare: in home e nelle categorie di Cose da fare e Liste tieni premuta una scheda mezzo secondo e trascinala dove vuoi. L'ordine resta uguale su PC e telefono.
+- Nuova sezione "Liste" in home (prima era "In arrivo"): i nomi da ricordare, divisi nelle categorie che vuoi ("Categorie"). Tocca un nome per cambiarlo, spostarlo di categoria o aggiungere un link: 🔗 accanto lo apre.
+- In home, Cose da fare, Progetti, Cibo e Liste hanno i riquadri colorati come Estratto conto e Settimana, con i numeri: cose aperte per categoria o progetto (▶ = nel prossimo prompt, ⏰ = scadute); per Cibo la spesa, la dispensa (verde, gialla se qualcosa sta finendo, rossa se è finito) e il menù di oggi.
+- Nuova sezione "Cibo" in home (prima era "In arrivo"), con tre schede:
+  🛒 Spesa: scrivi cosa comprare; ✓ quando l'hai comprato e va da solo in dispensa.
+  🏠 Dispensa: cosa hai in casa, diviso in categorie (Frigo, Freezer, Dispensa: cambiale con "Categorie"); per ognuno "C'è", "Sta finendo" o "Finito". Se sta finendo o è finito ti chiede se metterlo nella spesa.
+  📅 Menù: i 7 giorni con colazione, spuntino, pranzo, merenda e cena (oggi è evidenziato). Tocca un pasto per scrivere cosa mangiare e gli ingredienti: se un ingrediente non c'è in dispensa il pasto diventa rosso, se sta finendo giallo.
+- Nuova sezione "Progetti" in home: le cose da fare per ogni progetto (FullTrak, Frugames, e quelli che aggiungi con "Progetti"), in tre colonne come le card di uno sviluppo: "Da fare" (numerate), "Prossimo prompt" e "Fatte". → sposta una cosa nel prossimo prompt, ← la rimette in Da fare, ✓ la segna fatta, ↩ la rifà. Con i pulsanti in alto vedi un progetto solo.
+- Cose da fare: sopra l'elenco ci sono i pulsanti delle categorie ("Tutte", ogni categoria, "Senza categoria", col numero di cose da fare): toccandone uno vedi solo quella categoria, e le nuove cose da fare vanno lì. La vista scelta resta quando riapri l'app.
+- Se qualcosa va storto, l'app lo scrive in basso in rosso ("Errore: …") invece di non fare niente.
+
 1.6 — 18 dicembre 2026
 - Anime & Manga: i manga ora sono un elenco come le stagioni: "+ Manga" ne aggiunge un altro (con nome, capitoli, date, "Prendi da" e riletture), × lo toglie. Nessun manga c'è già di base.
 - Anime & Manga: nella finestra della serie, in "Collegamenti", il pulsante "✎ Sui siti" apre una finestra (come in Anikku/Komikku) per cambiare direttamente su AniList e MyAnimeList stato, episodi o capitoli (con +1), voto e date. "Completato" mette da solo tutti gli episodi e la data di fine.
