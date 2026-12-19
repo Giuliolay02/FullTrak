@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.7"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.8"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -1803,19 +1803,19 @@ function renderCibo() {
   const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="cibo-tab" data-v="${k}">${l}</button>`;
   let body = "";
   if (tab === "spesa") body = `<form id="sp-add" class="todo-add" autocomplete="off"><input id="sp-text" class="search" data-list="cibi" placeholder="Cosa devi comprare…" aria-label="Cosa devi comprare">
-      <button class="filled">+ Aggiungi</button></form>
+      ${qFields("sp")}<button class="filled">+ Aggiungi</button></form>
     <ol class="pays todo">${sp.map((i) => { const d = dispOf(t, i.name); return `<li class="todo-row"><button class="td-check" data-act="sp-buy" data-id="${esc(i.id)}" aria-label="Comprato: ${esc(i.name)}" title="Comprato: va in dispensa">✓</button>
-        <span class="sp-name"><b>${esc(i.name)}</b>${d ? `<small>in dispensa: ${DST[d.st] || DST.ok}</small>` : ""}</span>
+        <button type="button" class="sp-name" data-act="dp-edit" data-id="${esc(i.id)}"><b>${esc(i.name)}${qTxt(i) ? ` <span class="c-q">${esc(qTxt(i))}</span>` : ""}</b>${d ? `<small>in dispensa: ${DST[d.st] || DST.ok}${qTxt(d) ? ` (${esc(qTxt(d))})` : ""}</small>` : ""}</button>
         <button type="button" class="x" data-act="sp-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.name)} dalla spesa">×</button></li>`; }).join("") || `<li class="sub">Lista della spesa vuota 🎉</li>`}</ol>`;
   else if (tab === "disp") {
     const cur = $("#dp-cat")?.value || "";
     const groups = [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, disp.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id)
       .sort((a, b) => a.name.localeCompare(b.name, "it"))]).filter(([, l]) => l.length);
-    body = `<form id="dp-add" class="todo-add" autocomplete="off"><input id="dp-text" class="search" data-list="cibi" placeholder="Cosa hai in casa…" aria-label="Cosa hai in casa">
+    body = `<form id="dp-add" class="todo-add" autocomplete="off"><input id="dp-text" class="search" data-list="cibi" placeholder="Cosa hai in casa…" aria-label="Cosa hai in casa">${qFields("dp")}
         ${t.cats.length ? `<span id="td-catbox"><select id="dp-cat" class="num" aria-label="Categoria"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${cur === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span>` : ""}
         <button class="filled">+ Aggiungi</button><button type="button" class="tonal" data-act="tcats">Categorie</button></form>
       ${groups.map(([x, l]) => `<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>
-        <ol class="pays">${l.map((i) => `<li class="disp-row"><button type="button" class="dp-name" data-act="dp-edit" data-id="${esc(i.id)}">${esc(i.name)}</button>
+        <ol class="pays">${l.map((i) => `<li class="disp-row"><button type="button" class="dp-name" data-act="dp-edit" data-id="${esc(i.id)}">${esc(i.name)}${qTxt(i) ? ` <span class="c-q">${esc(qTxt(i))}</span>` : ""}</button>
           <span class="dp-st" role="group" aria-label="Stato di ${esc(i.name)}">${Object.entries(DST).map(([k, l]) => `<button type="button" class="${(i.st || "ok") === k ? "on" : ""}" aria-pressed="${(i.st || "ok") === k}"
             data-act="dp-st" data-id="${esc(i.id)}" data-v="${k}">${l}</button>`).join("")}</span></li>`).join("")}</ol>`).join("") || `<ol class="pays"><li class="sub">Dispensa vuota: scrivi qui sopra cosa hai in casa.</li></ol>`}`;
   } else body = `<div class="menu-days">${DAYS.map((dn, di) => `<section class="menu-day ${di === todayIdx() ? "today" : ""}"><h3 class="td-cat">${dn}${di === todayIdx() ? " <small>(oggi)</small>" : ""}</h3>
@@ -1825,6 +1825,16 @@ function renderCibo() {
   $("#cibo").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("spesa", `🛒 Spesa (${sp.length})`)}${tabBtn("disp", `🏠 Dispensa${out ? ` (${out})` : ""}`)}${tabBtn("menu", "📅 Menù")}</div>
     ${body}<datalist id="cibi">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
 }
+// Quantità e unità delle voci di spesa e dispensa: qty = numero (o assente), unit = una chiave di CU
+const CU = [["", "—"], ["pz", "pezzi"], ["g", "g"], ["kg", "kg"], ["ml", "ml"], ["l", "l"], ["conf", "confezioni"]];
+const CU_SHORT = { pz: "pz", conf: "conf." };
+const qNum = (v) => { let x = String(v ?? "").trim(); x = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(x) ? x.replace(/\./g, "") : x; // "1.000" = mille, "1.5" = uno e mezzo
+  const n = Number(x.replace(",", ".")); return n > 0 ? Math.round(n * 1000) / 1000 : null; };
+const qTxt = (i) => (i.qty ? `${i.qty.toLocaleString("it-IT")}${i.unit ? " " + (CU_SHORT[i.unit] || i.unit) : ""}` : "");
+const qFields = (id, i = {}) => `<input id="${id}-qty" class="num c-qty" inputmode="decimal" value="${i.qty ? esc(i.qty.toLocaleString("it-IT")) : ""}" placeholder="Quantità" aria-label="Quantità" autocomplete="off">
+  <select id="${id}-unit" class="num c-unit" aria-label="Unità di misura">${CU.map(([k, l]) => `<option value="${k}" ${(i.unit || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+const qRead = (id) => { const qty = qNum($(`#${id}-qty`)?.value); return { qty, unit: qty ? $(`#${id}-unit`)?.value || "" : "" }; };
+const qBuy = (d, i) => (!i.qty ? {} : d?.qty && d.st !== "out" && (d.unit || "") === (i.unit || "") ? { qty: Math.round((d.qty + i.qty) * 1000) / 1000, unit: i.unit || "" } : { qty: i.qty, unit: i.unit || "" });
 const cAdd = (t, o) => { const it = { id: uid(), ...o, u: Date.now() }; t.items.push(it); return it; };
 const ingChip = (t, x) => (x.trim() ? `<span class="chip ing-${ingSt(t, x)}">${ingSt(t, x) === "out" ? (dispOf(t, x) ? "finito" : "non in dispensa") : DST[ingSt(t, x)]}</span>` : `<span></span>`);
 function renderMeal() {
@@ -1851,14 +1861,15 @@ app.addEventListener("submit", (e) => {
   e.preventDefault();
   const t = tr(), sp = e.target.id === "sp-add", inp = $(sp ? "#sp-text" : "#dp-text"), name = inp.value.trim();
   if (!name) return;
-  if (sp) { if (inSpesa(t, name)) return toast("È già nella spesa"); cAdd(t, { kind: "spesa", name }); toast("Aggiunto ✓"); }
+  const q = qRead(sp ? "sp" : "dp");
+  if (sp) { if (inSpesa(t, name)) return toast("È già nella spesa"); cAdd(t, { kind: "spesa", name, ...q }); toast("Aggiunto ✓"); }
   else {
     const d = dispOf(t, name), cat = $("#dp-cat")?.value || "";
-    if (d) Object.assign(d, { st: "ok", cat: cat || d.cat, u: Date.now() }); else cAdd(t, { kind: "disp", name, cat, st: "ok" });
+    if (d) Object.assign(d, { st: "ok", cat: cat || d.cat, ...(q.qty ? q : {}), u: Date.now() }); else cAdd(t, { kind: "disp", name, cat, st: "ok", ...q });
     toast(d ? "C'era già: ora «c'è» ✓" : "In dispensa ✓");
   }
   persist(); renderCibo();
-  $(sp ? "#sp-text" : "#dp-text").value = "";
+  $(sp ? "#sp-text" : "#dp-text").value = ""; $(sp ? "#sp-qty" : "#dp-qty").value = "";
   if (matchMedia("(pointer: fine)").matches) $(sp ? "#sp-text" : "#dp-text").focus();
 });
 Object.assign(act, {
@@ -1866,7 +1877,8 @@ Object.assign(act, {
   "sp-buy"(b) { // comprato: esce dalla spesa e in dispensa diventa "c'è"
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id), d = dispOf(t, i.name);
     todoDel(t, [i.id]);
-    if (d) Object.assign(d, { st: "ok", u: Date.now() }); else cAdd(t, { kind: "disp", name: i.name, cat: "", st: "ok" });
+    const q = qBuy(d, i); // la quantità comprata va in dispensa (stessa unità e c'era ancora: si somma)
+    if (d) Object.assign(d, { st: "ok", ...q, u: Date.now() }); else cAdd(t, { kind: "disp", name: i.name, cat: "", st: "ok", ...q });
     persist(); renderCibo(); toast("Comprato: in dispensa ✓");
   },
   async "sp-del"(b) {
@@ -1884,9 +1896,11 @@ Object.assign(act, {
   },
   "dp-edit"(b) {
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
-    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>In dispensa</h2>
+    const sp = i.kind === "spesa";
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${sp ? "Da comprare" : "In dispensa"}</h2>
       <label class="f"><span>Nome</span><input id="dpe-name" value="${esc(i.name)}" autocomplete="off"></label>
-      ${t.cats.length ? `<label class="f"><span>Categoria</span><select id="dpe-cat"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${i.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      <div class="f"><span>Quantità e unità</span><div class="c-qrow">${qFields("dpe", i)}</div></div>
+      ${!sp && t.cats.length ? `<label class="f"><span>Categoria</span><select id="dpe-cat"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${i.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
       <div class="actions"><button type="button" class="text danger" data-act="dp-del" data-id="${esc(i.id)}">Elimina</button><span class="grow"></span>
         <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="dp-save" data-id="${esc(i.id)}">Salva</button></div></form>`;
     dlg.showModal();
@@ -1894,11 +1908,12 @@ Object.assign(act, {
   "dp-save"(b) {
     const i = tr().items.find((x) => x.id === b.dataset.id), name = $("#dpe-name").value.trim();
     if (!name) return ask("Scrivi il nome.", { cancel: null });
-    Object.assign(i, { name, cat: $("#dpe-cat")?.value ?? i.cat, u: Date.now() }); persist(); dlg.close(); renderCibo();
+    if ($("#dpe-qty").value.trim() && !qNum($("#dpe-qty").value)) return ask("La quantità dev'essere un numero, es. 2 o 1,5 (o lasciala vuota).", { cancel: null });
+    Object.assign(i, { name, ...qRead("dpe"), cat: $("#dpe-cat")?.value ?? i.cat, u: Date.now() }); persist(); dlg.close(); renderCibo();
   },
   async "dp-del"(b) {
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
-    if (!(await ask(`Togliere "${i.name}" dalla dispensa?`, { ok: "Togli" }))) return;
+    if (!(await ask(`Togliere "${i.name}" dalla ${i.kind === "spesa" ? "spesa" : "dispensa"}?`, { ok: "Togli" }))) return;
     todoDel(t, [i.id]); persist(); dlg.close(); renderCibo();
   },
   "ml-edit"(b) {
@@ -2457,6 +2472,8 @@ window.FT_SELFTEST = () => {
   const wm = merge({ trackers: [{ ...wt, vociU: 5, days: { ...wt.days, "2026-12-07": { film: true, u: 9 } } }] }, { trackers: [{ ...wt, voci: [], vociU: 3, days: { "2026-12-09": { bagno: true, u: 1 } } }] }).trackers[0];
   console.assert(Object.keys(wm.days).length === 3 && !wm.days["2026-12-07"].sgarri && wm.weeks["2026-11-30"].note === "x" && wm.voci.length === 10, "settimana: unione");
   { const d = normalize(normalize({ trackers: [] })); console.assert(d.trackers.filter((t) => t.id === "progetti").length === 1 && d.trackers.find((t) => t.id === "progetti").cats.length === 2, "progetti: una lista sola"); }
+  console.assert(qNum("1,5") === 1.5 && qNum("1.5") === 1.5 && qNum("1.000") === 1000 && qNum("2 kg") === null && qNum("0") === null && qNum("") === null, "cibo: quantità");
+  console.assert(qBuy({ qty: 2, unit: "kg", st: "low" }, { qty: 1, unit: "kg" }).qty === 3 && qBuy({ qty: 2, unit: "kg", st: "out" }, { qty: 1, unit: "kg" }).qty === 1 && qBuy({ qty: 2, unit: "g", st: "ok" }, { qty: 1, unit: "kg" }).unit === "kg", "cibo: comprato");
   console.assert(tagsParse(" #Salotto, cucina,salotto ,, ").join() === "Salotto,cucina", "tag: lettura");
   console.assert([{ due: "", c: 1 }, { due: "2026-12-20", c: 3 }, { due: "2026-12-01", c: 2 }].sort(todoSort).map((x) => x.c).join() === "2,3,1", "cose da fare: ordine");
   return "ok";

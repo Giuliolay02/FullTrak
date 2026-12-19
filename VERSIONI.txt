@@ -2,6 +2,10 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.8 — 19 dicembre 2026
+- Cibo: nella spesa e nella dispensa puoi scrivere quantità e unità di misura (pezzi, g, kg, ml, l, confezioni) accanto al nome, quando aggiungi o toccando la voce. Anche le voci della spesa ora si toccano per cambiarle.
+- Quando segni comprata una cosa, la quantità passa in dispensa: se c'era ancora con la stessa unità si somma.
+
 1.7 — 19 dicembre 2026
 - Tag in Cose da fare e Liste: tocca una voce e scrivi i tag separati da virgola (o tocca uno di quelli già usati). Sotto le categorie compare una riga di tag: toccane uno per vedere solo quelle voci.
 - Anche le cose da fare possono avere un link: 🔗 accanto lo apre.
