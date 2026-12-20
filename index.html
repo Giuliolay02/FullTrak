@@ -468,6 +468,12 @@
   .f-check { display: flex; align-items: center; gap: 8px; min-height: 44px; } .f-check input { width: 22px; height: 22px; }
   /* Partite (calcio) */
   .pa-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+  .pa-sug { display: grid; gap: 4px; margin-top: 6px; max-height: 280px; overflow: auto; }
+  .pa-sug button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; border: 0; border-radius: 10px; background: var(--m1); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pa-sug button span { flex: 1; min-width: 0; } .pa-sug button small { flex: none; }
+  .pa-pick { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 2px 0 12px; border-radius: 12px; background: var(--m1); }
+  .pa-chosen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .pa-filt { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .pa-form .f { margin: 0; } .pa-form select, .pa-form .dt { width: 100%; }
   .pa-day { display: flex; gap: 6px; align-items: center; } .pa-day .dt { flex: 1; min-width: 0; } .pa-day .tonal { min-width: 44px; min-height: 44px; padding: 0; font-size: 20px; }
   .pa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

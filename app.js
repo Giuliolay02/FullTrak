@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.12"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.13"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -113,7 +113,7 @@ function normalize(d) {
     if (t.type === "libri") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "pringles") { t.items ??= []; t.deleted ??= {}; prSeed(t); continue; }
-    if (t.type === "partite") { t.items ??= []; t.deleted ??= {}; continue; }
+    if (t.type === "partite") { t.items ??= []; t.deleted ??= {}; for (const i of t.items) i.ss = paSsDate(i.date, i.lg) || i.ss; continue; } // stagione dalla data (ESPN scrive l'anno in modi diversi)
     if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; } // 1.6: categorie (blocco unico come nel conto)
     if (t.type === "week") {
       t.items ??= []; t.days ??= {}; t.weeks ??= {}; t.deleted ??= {};
@@ -1968,8 +1968,15 @@ const PA_IT = { Italy: "Italia", Germany: "Germania", France: "Francia", Spain: 
 const paN = (n) => PA_IT[n] || n;
 const paComp = (lg, en) => PA_COMPS.find(([k]) => k === lg)?.[1] || en || lg;
 const paLg = () => (PA_COMPS.some(([k]) => k === pref.paLg) ? pref.paLg : "ita.1");
-const paSs = (s) => { const m = /(\d{4})-(\d{2})\b/.exec(s || ""); return m ? `${m[1].slice(2)}/${m[2]}` : /\d{4}/.exec(s || "")?.[0] || ""; }; // "2024-25 …" → "24/25"
 const paYear = (y) => `${String(y).slice(2)}/${String(y + 1).slice(2)}`; // stagione che inizia nell'anno y
+// Stagione "aa/aa" dalla data della partita (20/12/2026: l'anno di ESPN è l'inizio per la Champions, la fine per altre):
+// luglio–dicembre = anno/anno+1, gennaio–giugno = anno−1/anno; i tornei d'estate delle nazionali e il Mondiale per club = anno−1/anno.
+// Dichiarata con function perché normalize (all'avvio) la usa prima di questa riga.
+function paSsDate(date, lg) {
+  const m = /^(\d{4})-(\d{2})/.exec(date || ""); if (!m) return "";
+  const y = Number(m[1]), start = /^(fifa\.world|uefa\.euro|fifa\.cwc|conmebol\.america)$/.test(lg || "") || Number(m[2]) < 7 ? y - 1 : y;
+  return `${String(start).slice(2)}/${String(start + 1).slice(2)}`;
+}
 const paCache = new Map();
 async function paGet(url) { // risposte di ESPN tenute finché la pagina è aperta
   if (!paCache.has(url)) paCache.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { paCache.delete(url); throw e; }));
@@ -1985,7 +1992,7 @@ function paBase(e, lg) {
   const sc = (x) => { const v = typeof x.score === "object" ? x.score?.displayValue ?? x.score?.value : x.score; return v === undefined || v === null || v === "" ? null : Number(v); };
   const H = side("home"), A = side("away"), so = H.shootoutScore != null && A.shootoutScore != null ? [Number(H.shootoutScore), Number(A.shootoutScore)] : null;
   lg = e.league?.slug || lg;
-  return { id: "e" + e.id, eid: String(e.id), lg, comp: paComp(lg, e.league?.name), ss: paSs(e.season?.slug || e.season?.displayName || e.seasonType?.name) || String(e.season?.year || ""),
+  return { id: "e" + e.id, eid: String(e.id), lg, comp: paComp(lg, e.league?.name), ss: paSsDate((e.date || "").slice(0, 10), lg),
     date: (e.date || "").slice(0, 10), h: tm(H), a: tm(A), hs: sc(H), as: sc(A), so, pl: [], ev: [], ok: false,
     ...paSt((c.status || e.status)?.type) };
 }
@@ -2003,7 +2010,6 @@ function paDetail(it, d) {
   const cs = d.header?.competitions?.[0]?.competitors || [], H = cs.find((x) => x.homeAway === "home"), A = cs.find((x) => x.homeAway === "away");
   if (H?.score != null && A?.score != null) { it.hs = Number(H.score); it.as = Number(A.score); }
   if (H?.shootoutScore != null && A?.shootoutScore != null) it.so = [Number(H.shootoutScore), Number(A.shootoutScore)];
-  if (!it.ss) it.ss = paSs(d.header?.season?.name);
   const ty = d.header?.competitions?.[0]?.status?.type;
   if (ty) Object.assign(it, paSt(ty));
   it.ok = paPlayed(it); // non finita: si riprende alla prossima apertura, finché non c'è il risultato
@@ -2051,39 +2057,131 @@ function partiteCard(t) {
   return `<span class="card-covers">${tile("#2e7d32", "⚽", t.items.length, "Partite viste")}</span>
     <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} partite${last ? ` · ultima: ${esc(paN(last.h.n))} ${last.hs ?? ""}:${last.as ?? ""} ${esc(paN(last.a.n))}` : ""}</span>`;
 }
+// Filtri di «Le mie» e delle statistiche (pref.paF, per dispositivo) e ordine dell'elenco (pref.paSort)
+const PA_SORT = [["new", "Più recenti"], ["old", "Meno recenti"], ["comp", "Competizione"], ["gol", "Più gol"]];
+const paF = () => (pref.paF && typeof pref.paF === "object" ? pref.paF : (pref.paF = {}));
+const paTk = (x) => x.id || x.n;
+const paFv = { comp: (i) => [i.comp], ss: (i) => [i.ss], year: (i) => [(i.date || "").slice(0, 4)], team: (i) => [paTk(i.h), paTk(i.a)] };
+function paFiltered(t) {
+  const f = paF();
+  // un filtro che non c'è più tra le partite (es. stagione col vecchio formato) si toglie: se no la tendina dice «Tutte» e l'elenco è vuoto
+  for (const k of Object.keys(paFv)) if (f[k] && !t.items.some((i) => paFv[k](i).includes(f[k]))) { delete f[k]; savePref(); }
+  return t.items.filter((i) => (!f.comp || i.comp === f.comp) && (!f.ss || i.ss === f.ss) && (!f.year || (i.date || "").startsWith(f.year)) && (!f.team || paTk(i.h) === f.team || paTk(i.a) === f.team));
+}
+function paFilterHtml(t, sort) { // tendine fatte con le partite segnate; «Togli i filtri» se ce n'è uno
+  const f = paF(), it = t.items, uniq = (l) => [...new Set(l.filter(Boolean))];
+  const teams = new Map(); for (const i of it) for (const x of [i.h, i.a]) teams.set(paTk(x), paN(x.n));
+  const sel = (id, label, all, opts, v) => `<label class="f"><span>${label}</span><select id="${id}"><option value="">${all}</option>${opts.map(([k, n]) => `<option value="${esc(k)}" ${v === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
+  const on = ["comp", "ss", "team", "year"].some((k) => f[k]);
+  return `<div class="pa-form pa-filt">${sel("pa-f-comp", "Competizione", "Tutte", uniq(it.map((i) => i.comp)).sort((a, b) => a.localeCompare(b, "it")).map((x) => [x, x]), f.comp)}
+    ${sel("pa-f-ss", "Stagione", "Tutte", uniq(it.map((i) => i.ss)).sort().reverse().map((x) => [x, x]), f.ss)}
+    ${sel("pa-f-team", "Squadra", "Tutte", [...teams].sort((a, b) => a[1].localeCompare(b[1], "it")), f.team)}
+    ${sel("pa-f-year", "Anno", "Tutti", uniq(it.map((i) => (i.date || "").slice(0, 4))).sort().reverse().map((x) => [x, x]), f.year)}
+    ${sort ? `<label class="f"><span>Ordine</span><select id="pa-sort">${PA_SORT.map(([k, n]) => `<option value="${k}" ${(pref.paSort || "new") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}</div>
+    ${on ? `<div class="actions"><span class="sub">Filtrate: ${paFiltered(t).length} di ${it.length}</span><span class="grow"></span><button type="button" class="text" data-act="pa-fclear">Togli i filtri</button></div>` : ""}`;
+}
 let paQ = "", paRes = null; // paRes = {key, list:[partite], cal:[date], err, busy}
-const paMore = {}, paTeamList = {}; // «Mostra tutti» delle statistiche; squadre per "competizione|stagione"
+const paMore = {}; // «Mostra tutti» delle statistiche
 const paTab = () => (["mie", "cerca", "stat"].includes(pref.paTab) ? pref.paTab : "mie");
-const paMode = () => (pref.paMode === "squadra" ? "squadra" : "giorno");
-const paDay = () => (/^\d{4}-\d{2}-\d{2}$/.test(pref.paDate || "") ? pref.paDate : new Date(Date.now() - 864e5).toISOString().slice(0, 10)); // di base: ieri
-const paSeason = () => { const n = new Date(), y = n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1; return Number(pref.paSeason) >= 2003 && Number(pref.paSeason) <= y ? Number(pref.paSeason) : y; };
-const paKey = () => (paMode() === "giorno" ? `g|${paLg()}|${paDay()}` : `s|${pref.paTeam || ""}|${paSeason()}`);
-async function paLoad() { // cerca le partite (del giorno o della squadra) e poi ridisegna
+const paMode = () => (pref.paMode === "squadra" ? "squadra" : "giornata");
+const paNowY = () => { const n = new Date(); return n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1; }; // anno d'inizio della stagione in corso
+// «Per squadra»: Squadra 1 (obbligatoria), Squadra 2 = scontri diretti, competizione e stagione facoltative (pref.paLg2, pref.paSs2 = "" tutte)
+const paT = (k) => (pref[k]?.id ? pref[k] : null); // {id, n, l}
+const paSs2 = () => (Number(pref.paSs2) >= 2003 && Number(pref.paSs2) <= paNowY() ? Number(pref.paSs2) : null);
+const paSsG = () => (Number(pref.paSsG) >= 2003 && Number(pref.paSsG) <= paNowY() ? Number(pref.paSsG) : paNowY()); // stagione di «Per giornata»
+const paKey = () => (paMode() === "giornata" ? `r|${paLg()}|${paSsG()}` : `t|${paT("paT1")?.id || ""}|${paT("paT2")?.id || ""}|${paSs2() ?? ""}`);
+// Turni delle coppe (season.slug degli eventi di ESPN); nei campionati lo slug è la stagione ("2025-26-…") → giornate
+const PA_RD = { "league-phase": "Fase campionato", "group-stage": "Fase a gironi", "knockout-round-playoffs": "Spareggi", "round-of-32": "Sedicesimi", "round-of-16": "Ottavi",
+  quarterfinals: "Quarti", semifinals: "Semifinali", "3rd-place-match": "Finale 3º posto", final: "Finale", "preliminary-round": "Turno preliminare", "qualifying-round": "Turno di qualificazione",
+  "first-round": "Primo turno", "second-round": "Secondo turno", "third-round": "Terzo turno", "fourth-round": "Quarto turno", "fifth-round": "Quinto turno", "playoff-round": "Spareggi",
+  "relegation-playoffs": "Spareggi retrocessione", "playoff-semifinals": "Spareggi · semifinali", "playoff-finals": "Spareggi · finali" };
+// Giornate: ESPN non le dà. Partite raggruppate per giorni vicini (ogni squadra una volta per gruppo); i gruppi piccoli (recuperi) tornano
+// nella giornata in cui mancavano tutte e due le squadre. Provato il 20/12/2026: Serie A 25/26 e 26/27 uguali a Transfermarkt.
+// shortcut: con molti rinvii (LaLiga, Bundesliga) qualche partita può finire in una giornata vicina o in una in più alla fine.
+function paMatchdays(L) { // L: partite in ordine di data → numero di giornata di ognuna
+  const D = (s) => Date.parse(s) / 864e5, g = [], r = [];
+  L.forEach((m, i) => {
+    const c = g[g.length - 1];
+    if (c && !c.t.has(m.h.id) && !c.t.has(m.a.id) && D(m.date) - D(c.d) <= 5) { c.m.push(i); c.t.add(m.h.id).add(m.a.id); }
+    else g.push({ d: m.date, m: [i], t: new Set([m.h.id, m.a.id]) });
+  });
+  const big = Math.max(...g.map((x) => x.m.length)), full = g.filter((x) => x.m.length * 2 > big);
+  full.forEach((x, n) => x.m.forEach((i) => (r[i] = n + 1)));
+  for (const x of g.filter((y) => y.m.length * 2 <= big)) for (const i of x.m) {
+    const { h, a } = L[i], ok = (f) => !f.t.has(h.id) && !f.t.has(a.id), f = full.find((y) => y.t.size < big * 2 && ok(y)) || full.find(ok);
+    if (f) { f.t.add(h.id).add(a.id); r[i] = full.indexOf(f) + 1; } else r[i] = full.length + 1;
+  }
+  return r;
+}
+function paRounds(all) { // [[partita, slug]] in ordine di data → [{k, name, from, to, list}] in ordine di calendario
+  const st = new Map(), out = new Map();
+  for (const [it, slug] of all) { const k = /\d{4}/.test(slug) ? "" : slug; if (!st.has(k)) st.set(k, []); st.get(k).push(it); }
+  const put = (k, name, it) => { if (!out.has(k)) out.set(k, { k, name, list: [] }); out.get(k).list.push(it); };
+  for (const [k, L] of st) {
+    const stage = PA_RD[k] || k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+    if (!k || k === "league-phase" || k === "group-stage") { const r = paMatchdays(L); L.forEach((it, i) => put(`${k}|${r[i]}`, `${k ? `${stage} · ` : ""}${r[i]}ª giornata`, it)); }
+    else L.forEach((it) => put(k, stage, it));
+  }
+  const by = (x) => x.list.map((i) => i.date).sort();
+  return [...out.values()].map((x) => ({ ...x, from: by(x)[0], to: by(x).at(-1) })).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+}
+const paRd = (r) => { // giornata scelta, se no l'ultima già cominciata (o la prima)
+  const l = r?.rounds || [], today = ymd();
+  return l.find((x) => x.k === pref.paRd) || [...l].reverse().find((x) => x.from <= today) || l[0];
+};
+async function paLoad() { // cerca le partite (della giornata o della squadra) e poi ridisegna
   const lg = paLg(), key = paKey();
   if (paRes?.key === key) return;
   paRes = { key, list: [], cal: [], busy: true };
   try {
-    if (paMode() === "giorno") {
-      const d = await paGet(`${ESPN}/${lg}/scoreboard?dates=${paDay().replaceAll("-", "")}`);
-      if (paRes.key !== key) return;
-      paRes = { key, list: (d.events || []).map((e) => paBase(e, lg)), cal: (d.leagues?.[0]?.calendar || []).map((x) => (typeof x === "string" ? x : x.startDate || "").slice(0, 10)).filter(Boolean) };
-    } else {
-      const d = await paGet(`${ESPN}/all/teams/${encodeURIComponent(pref.paTeam)}/schedule?season=${paSeason()}`);
-      if (paRes.key !== key) return;
-      paRes = { key, list: (d.events || []).map((e) => paBase(e, "all")).sort((a, b) => (a.date < b.date ? 1 : -1)), cal: [] };
+    if (paMode() === "giornata") { // tutta la stagione della competizione (due anni di calendario), divisa in giornate/turni
+      const y = paSsG(), all = new Map();
+      for (const yy of [y, y + 1]) {
+        const d = await paGet(`${ESPN}/${lg}/scoreboard?dates=${yy}&limit=1000`);
+        if (paRes.key !== key) return;
+        for (const e of d.events || []) { const it = paBase(e, lg); if (it.ss === paYear(y)) all.set(it.id, [it, e.season?.slug || ""]); }
+      }
+      paRes = { key, list: [], rounds: paRounds([...all.values()].sort((a, b) => (a[0].date < b[0].date ? -1 : a[0].date > b[0].date ? 1 : 0))) };
+    } else { // calendario della squadra 1 stagione per stagione (quella scelta, se no dalla più recente al 2003); con la squadra 2 solo i loro scontri
+      const a = paT("paT1").id, b = paT("paT2")?.id, ys = paSs2(), seen = new Set();
+      paRes.y = ys ?? paNowY();
+      for (let y = paRes.y; y >= (ys ?? 2003); y--) {
+        const d = await paGet(`${ESPN}/all/teams/${encodeURIComponent(a)}/schedule?season=${y}`);
+        if (paRes.key !== key) return;
+        const ev = d.events || [];
+        if (ev.length && ev.every((e) => seen.has(e.id))) break; // le nazionali danno sempre le stesse (solo gli ultimi anni)
+        for (const e of ev) {
+          if (seen.has(e.id)) continue; seen.add(e.id);
+          if (b && !(e.competitions?.[0]?.competitors || []).some((x) => String(x.team?.id) === b)) continue;
+          const it = paBase(e, "all");
+          if (ys == null || it.ss === paYear(ys)) paRes.list.push(it); // le nazionali ignorano la stagione: si filtra qui
+        }
+        paRes.list.sort((x, z) => (x.date < z.date ? 1 : -1)); paRes.y = y;
+        if (tr()?.type === "partite") renderPartite();
+      }
+      paRes.busy = false;
     }
   } catch { if (paRes.key === key) paRes = { key, list: [], cal: [], err: true }; }
   if (tr()?.type === "partite") renderPartite();
 }
-async function paLoadTeams() { // squadre della competizione nella stagione scelta (per «Per squadra»)
-  const k = `${paLg()}|${paSeason()}`;
-  if (k in paTeamList) return;
-  paTeamList[k] = undefined;
-  try {
-    const d = await paGet(`${ESPN}/${paLg()}/teams?season=${paSeason()}`);
-    paTeamList[k] = (d.sports?.[0]?.leagues?.[0]?.teams || []).map((x) => ({ id: String(x.team.id), n: x.team.displayName })).sort((a, b) => a.n.localeCompare(b.n, "it"));
-  } catch { paTeamList[k] = null; }
-  if (tr()?.type === "partite") renderPartite();
+// Ricerca delle squadre per nome (API di ricerca di ESPN, CORS aperto): niente squadre femminili né giovanili
+const paTq = {}, paTr = {}; let paTqT = 0; // testo scritto e risultati per paT1/paT2 (paTr: undefined | "busy" | "err" | [squadre])
+const PA_EN = Object.fromEntries(Object.entries(PA_IT).map(([en, it]) => [it.toLowerCase(), en])); // «Italia» → cerca «Italy»
+async function paTeamSearch(k) {
+  const q = (paTq[k] || "").trim();
+  if (q.length < 2) paTr[k] = undefined;
+  else {
+    paTr[k] = "busy";
+    try {
+      const d = await paGet(`https://site.api.espn.com/apis/common/v3/search?query=${encodeURIComponent(PA_EN[q.toLowerCase()] || q)}&type=team&sport=soccer&limit=25`);
+      if ((paTq[k] || "").trim() !== q) return;
+      const ids = new Set();
+      paTr[k] = (d.items || []).filter((x) => x.id && !/wchampions|wworld|weuro|\.w\.|femen|women|nwsl|wsl/i.test(x.defaultLeagueSlug || "") && !/\bU-?\d{2}\b|\bII\b|women|femenin/i.test(x.displayName || "") && !ids.has(x.id) && ids.add(x.id))
+        .map((x) => ({ id: String(x.id), n: x.displayName, l: x.logos?.[0]?.href || "", lg: paComp(x.defaultLeagueSlug, "") }));
+    } catch { if ((paTq[k] || "").trim() === q) paTr[k] = "err"; }
+  }
+  if (tr()?.type !== "partite") return;
+  renderPartite(); const f = $(`#pa-q-${k}`); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length);
 }
 function renderPartite() {
   const t = tr(), tab = paTab();
@@ -2095,8 +2193,11 @@ function renderPartite() {
   const seen = new Set(t.items.map((i) => i.id)), todo = paTodo(t).length, wait = t.items.filter((i) => !paPlayed(i)).length;
   let body = "";
   if (tab === "mie") {
-    const q = paQ.trim().toLowerCase(), l = t.items.filter((i) => !q || [paN(i.h.n), paN(i.a.n), i.h.n, i.a.n, i.comp, i.ss].some((s) => (s || "").toLowerCase().includes(q))).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const q = paQ.trim().toLowerCase(), so = pref.paSort || "new", byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    const cmp = { new: byDate, old: (a, b) => byDate(b, a), comp: (a, b) => a.comp.localeCompare(b.comp, "it") || byDate(a, b), gol: (a, b) => ((b.hs || 0) + (b.as || 0)) - ((a.hs || 0) + (a.as || 0)) || byDate(a, b) }[so] || byDate;
+    const l = paFiltered(t).filter((i) => !q || [paN(i.h.n), paN(i.a.n), i.h.n, i.a.n, i.comp, i.ss].some((s) => (s || "").toLowerCase().includes(q))).sort(cmp);
     body = `<div class="todo-add"><input id="pa-q" class="search" type="search" placeholder="Cerca squadra o competizione…" aria-label="Cerca tra le tue partite" value="${esc(paQ)}" autocomplete="off"></div>
+      ${paFilterHtml(t, true)}
       ${todo ? `<p class="sub">Prendo da ESPN i dettagli di ${todo} partite…</p>` : ""}
       <ol class="pa-list">${l.map((i) => `<li class="pa-row"><button type="button" class="pa-m" data-act="pa-info" data-id="${esc(i.id)}"><small class="pa-meta">${paMeta(i)}</small><span class="pa-teams">${paTeams(i)}</span></button>
         <button type="button" class="x" data-act="pa-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.h.n)}–${esc(i.a.n)}" title="Togli dalle partite viste">×</button></li>`).join("")
@@ -2104,28 +2205,38 @@ function renderPartite() {
   } else if (tab === "cerca") {
     const mode = paMode(), modeBtn = (k, l) => `<button type="button" class="fchip ${mode === k ? "on" : ""}" aria-pressed="${mode === k}" data-act="pa-mode" data-v="${k}">${l}</button>`;
     const y0 = new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1, years = Array.from({ length: y0 - 2003 + 1 }, (_, k) => y0 - k);
-    const tk = `${paLg()}|${paSeason()}`, tl = paTeamList[tk];
-    if (mode === "squadra" && !(tk in paTeamList)) paLoadTeams();
-    body = `<div class="fchips pr-chips" role="group" aria-label="Come cercare">${modeBtn("giorno", "📅 Per giorno")}${modeBtn("squadra", "👕 Per squadra")}</div>
-      <div class="pa-form"><label class="f"><span>Competizione</span><select id="pa-lg">${PA_COMPS.map(([k, n]) => `<option value="${k}" ${paLg() === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-      ${mode === "giorno" ? `<div class="f"><span>Giorno</span><div class="pa-day"><button type="button" class="tonal" data-act="pa-day" data-v="-1" aria-label="Giorno di partite prima">‹</button>
-          <input type="date" id="pa-date" value="${paDay()}"><button type="button" class="tonal" data-act="pa-day" data-v="1" aria-label="Giorno di partite dopo">›</button></div></div>`
-        : `<label class="f"><span>Stagione</span><select id="pa-ss">${years.map((y) => `<option value="${y}" ${paSeason() === y ? "selected" : ""}>${paYear(y)}</option>`).join("")}</select></label>
-        <label class="f"><span>Squadra${tl === null ? ` <button type="button" class="text" data-act="pa-retry">Riprova</button>` : ""}</span><select id="pa-team"><option value="">${tl === undefined ? "Carico le squadre…" : tl === null ? "ESPN non risponde" : "Scegli la squadra"}</option>${(tl || []).map((x) => `<option value="${esc(x.id)}" ${pref.paTeam === x.id ? "selected" : ""}>${esc(x.n)}</option>`).join("")}</select></label>`}</div>`;
-    const need = mode === "giorno" || pref.paTeam;
+    const teamBox = (k, label) => { const v = paT(k), r = paTr[k]; return `<div class="f"><span>${label}</span>${v
+      ? `<div class="pa-pick"><span class="pa-chosen">${paLogo(v)} ${esc(paN(v.n))}</span><button type="button" class="x" data-act="pa-unpick" data-k="${k}" aria-label="Togli ${esc(paN(v.n))}" title="Togli la squadra">×</button></div>`
+      : `<input id="pa-q-${k}" class="search" type="search" placeholder="Scrivi il nome…" aria-label="${label}: cerca la squadra" value="${esc(paTq[k] || "")}" autocomplete="off">
+        ${r === "busy" ? `<small class="sub">Cerco…</small>` : r === "err" ? `<small class="sub">ESPN non risponde.</small>` : Array.isArray(r) ? `<div class="pa-sug">${r.map((x) => `<button type="button" data-act="pa-pick" data-k="${k}" data-id="${esc(x.id)}" data-n="${esc(x.n)}" data-l="${esc(x.l)}">${paLogo(x)} <span>${esc(paN(x.n))}</span> <small class="sub">${esc(x.lg)}</small></button>`).join("") || `<small class="sub">Nessuna squadra con questo nome.</small>`}</div>` : ""}`}</div>`; };
+    const opt = (v, cur, n) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(n)}</option>`;
+    const r0g = mode === "giornata" && paRes?.key === paKey() ? paRes : null, rd = paRd(r0g), rl = r0g?.rounds || [];
+    const dd = (s) => s.slice(8, 10) + "/" + s.slice(5, 7);
+    body = `<div class="fchips pr-chips" role="group" aria-label="Come cercare">${modeBtn("giornata", "📅 Per giornata")}${modeBtn("squadra", "👕 Per squadra")}</div>
+      ${mode === "giornata" ? `<div class="pa-form"><label class="f"><span>Competizione</span><select id="pa-lg">${PA_COMPS.map(([k, n]) => opt(k, paLg(), n)).join("")}</select></label>
+        <label class="f"><span>Stagione</span><select id="pa-ssg">${years.map((y) => opt(y, paSsG(), paYear(y))).join("")}</select></label>
+        <div class="f"><span>Giornata</span><div class="pa-day"><button type="button" class="tonal" data-act="pa-rd" data-v="-1" aria-label="Giornata prima" ${!rd || rl.indexOf(rd) <= 0 ? "disabled" : ""}>‹</button>
+          <select id="pa-rd" aria-label="Giornata">${rl.length ? rl.map((x) => opt(x.k, rd?.k, `${x.name} (${x.from === x.to ? dd(x.from) : `${dd(x.from)}–${dd(x.to)}`})`)).join("") : `<option>${r0g?.err ? "—" : "Carico…"}</option>`}</select>
+          <button type="button" class="tonal" data-act="pa-rd" data-v="1" aria-label="Giornata dopo" ${!rd || rl.indexOf(rd) >= rl.length - 1 ? "disabled" : ""}>›</button></div></div></div>`
+      : `<div class="pa-form">${teamBox("paT1", "Squadra")}${teamBox("paT2", "Contro (facoltativa)")}
+        <label class="f"><span>Competizione (facoltativa)</span><select id="pa-lg2">${opt("", pref.paLg2, "Tutte")}${PA_COMPS.map(([k, n]) => opt(k, pref.paLg2, n)).join("")}</select></label>
+        <label class="f"><span>Stagione (facoltativa)</span><select id="pa-ss2">${opt("", paSs2(), "Tutte (dal 2003)")}${years.map((y) => opt(y, paSs2(), paYear(y))).join("")}</select></label></div>`}`;
+    const need = mode === "giornata" || paT("paT1");
     if (need) paLoad();
-    const r = paRes?.key === paKey() ? paRes : null;
-    body += !need ? `<p class="sub">Scegli la squadra: vedrai tutte le sue partite della stagione (campionato, coppe, Europa).</p>`
-      : !r || r.busy ? `<p class="sub">Cerco le partite…</p>` : r.err ? `<p class="sub">ESPN non risponde: controlla la connessione. <button type="button" class="text" data-act="pa-retry">Riprova</button></p>`
-      : `${r.list.length ? `<p class="sub">Tocca ＋ sulle partite che hai visto (anche in corso o da giocare: le statistiche le contano quando finiscono).</p>` : ""}<ol class="pa-list">${r.list.map((i) => { const on = seen.has(i.id); return `<li class="pa-row ${on ? "seen" : ""}"><div class="pa-m"><small class="pa-meta">${paMeta(i)}</small><span class="pa-teams">${paTeams(i)}</span></div>
+    const r00 = paRes?.key === paKey() ? paRes : null, lg2 = mode === "squadra" && pref.paLg2;
+    const r0 = r00 && mode === "giornata" && !r00.busy && !r00.err ? { ...r00, list: [...(rd?.list || [])].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) } : r00;
+    const r = r0 && lg2 ? { ...r0, list: r0.list.filter((i) => i.lg === lg2) } : r0; // la competizione filtra soltanto: non serve ricaricare
+    body += !need ? `<p class="sub">Scrivi il nome della squadra: vedrai tutte le sue partite, in ogni competizione. Con «Contro» solo gli scontri diretti tra le due. Per le nazionali ESPN dà solo gli ultimi anni.</p>`
+      : !r || (r.busy && !(mode === "squadra" && r.y)) ? `<p class="sub">${mode === "giornata" ? "Carico la stagione…" : "Cerco le partite…"}</p>` : r.err ? `<p class="sub">ESPN non risponde: controlla la connessione. <button type="button" class="text" data-act="pa-retry">Riprova</button></p>`
+      : `${r.busy ? `<p class="sub">Cerco… stagione ${paYear(r.y)}${paSs2() == null ? " (si torna fino al 2003)" : ""}</p>` : mode === "squadra" ? `<p class="sub">${r.list.length} partite.</p>` : ""}${r.list.length ? `<p class="sub">Tocca ＋ sulle partite che hai visto (anche in corso o da giocare: le statistiche le contano quando finiscono).</p>` : ""}<ol class="pa-list">${r.list.map((i) => { const on = seen.has(i.id); return `<li class="pa-row ${on ? "seen" : ""}"><div class="pa-m"><small class="pa-meta">${paMeta(i)}</small><span class="pa-teams">${paTeams(i)}</span></div>
           ${`<button type="button" class="${on ? "filled" : "tonal"} pa-tog" data-act="pa-tog" data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${on ? "Vista" : "L'ho vista"}: ${esc(i.h.n)}–${esc(i.a.n)}" title="${on ? "Vista (tocca per toglierla)" : "L'ho vista"}">${on ? "✓" : "＋"}</button>`}</li>`; }).join("")
-        || `<li class="sub">Nessuna partita${mode === "giorno" ? " in questo giorno: usa ‹ › per il giorno di partite prima o dopo." : "."}</li>`}</ol>`;
+        || (r.busy ? "" : `<li class="sub">Nessuna partita${mode === "giornata" ? " in questa stagione." : "."}</li>`)}</ol>`;
   } else {
-    const s = paStats(t.items), more = (k, l, n = 10) => (l.length > n ? `<button type="button" class="text" data-act="pa-more" data-v="${k}">${paMore[k] ? "Mostra meno" : `Mostra tutti (${l.length})`}</button>` : "");
+    const s = paStats(paFiltered(t)), more = (k, l, n = 10) => (l.length > n ? `<button type="button" class="text" data-act="pa-more" data-v="${k}">${paMore[k] ? "Mostra meno" : `Mostra tutti (${l.length})`}</button>` : "");
     const cut = (k, l, n = 10) => (paMore[k] ? l : l.slice(0, n));
     const tab2 = (title, k, head, rows, l) => `<section class="pa-stat"><h3>${title}</h3><table class="pa-tab"><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td class="sub" colspan="3">Ancora niente.</td></tr>`}</tbody></table>${more(k, l)}</section>`;
     const T = s.tot, num = (l, n) => `<tr><th>${l}</th><td>${n.toLocaleString("it-IT")}</td></tr>`;
-    body = `${todo ? `<p class="sub">Prendo da ESPN i dettagli di ${todo} partite: giocatori, gol e rigori si completano tra poco.</p>` : ""}
+    body = `${paFilterHtml(t, false)}${todo ? `<p class="sub">Prendo da ESPN i dettagli di ${todo} partite: giocatori, gol e rigori si completano tra poco.</p>` : ""}
       ${wait ? `<p class="sub">${wait === 1 ? "1 partita in corso o da giocare non conta" : `${wait} partite in corso o da giocare non contano`} finché non finisce.</p>` : ""}
       <div class="pa-stats"><section class="pa-stat"><h3>I miei dati</h3><table class="pa-tab pa-tot"><tbody>${num("⚽ Partite viste", T.partite)}${num("👕 Squadre viste", T.squadre)}${num("🏆 Competizioni", T.comp)}
         ${num("🧍 Giocatori", T.giocatori)}${num("🥅 Gol", T.gol)}${num("🎯 Marcatori", T.marcatori)}${num("🟥 Espulsioni", T.espulsioni)}${num("⚪ Rigori", T.rigori)}</tbody></table></section>
@@ -2134,16 +2245,22 @@ function renderPartite() {
       ${tab2("Competizioni più viste", "comps", `<th>Competizione</th><th colspan="2">Partite</th>`, cut("comps", s.comps).map(([n, v]) => `<tr><td>${esc(n)}</td><td colspan="2">${v}</td></tr>`).join(""), s.comps)}
       ${tab2("I giocatori più visti", "pres", `<th>Giocatore</th><th colspan="2">Presenze</th>`, cut("pres", s.pres).map(([n, v]) => `<tr><td>${esc(n)}</td><td colspan="2">${v}</td></tr>`).join(""), s.pres)}</div>`;
   }
+  const fid = /^pa-q/.test(document.activeElement?.id || "") ? document.activeElement.id : ""; // chi sta scrivendo tiene il cursore
   $("#pain").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("mie", `⚽ Le mie (${t.items.length})`)}${tabBtn("cerca", "🔍 Cerca")}${tabBtn("stat", "📊 Statistiche")}</div>${body}`;
+  if (fid) { const f = $(`#${fid}`); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length); }
   if (todo && !paFilling) paFill();
 }
+app.addEventListener("input", (e) => { if (/^pa-q-paT[12]$/.test(e.target.id)) { const k = e.target.id.slice(5); paTq[k] = e.target.value; clearTimeout(paTqT); paTqT = setTimeout(() => paTeamSearch(k), 350); } });
 app.addEventListener("input", (e) => { if (e.target.id === "pa-q") { paQ = e.target.value; renderPartite(); const q = $("#pa-q"); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); } });
 app.addEventListener("change", (e) => {
   const id = e.target.id;
-  if (id === "pa-lg") { pref.paLg = e.target.value; pref.paTeam = ""; }
-  else if (id === "pa-date") { if (!/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return; pref.paDate = e.target.value; }
-  else if (id === "pa-ss") { pref.paSeason = Number(e.target.value); }
-  else if (id === "pa-team") pref.paTeam = e.target.value;
+  if (id === "pa-lg") { pref.paLg = e.target.value; pref.paRd = ""; }
+  else if (id === "pa-ssg") { pref.paSsG = e.target.value; pref.paRd = ""; }
+  else if (id === "pa-rd") pref.paRd = e.target.value;
+  else if (id === "pa-lg2") pref.paLg2 = e.target.value;
+  else if (id === "pa-ss2") pref.paSs2 = e.target.value;
+  else if (id.startsWith("pa-f-")) paF()[id.slice(5)] = e.target.value;
+  else if (id === "pa-sort") pref.paSort = e.target.value;
   else return;
   savePref(); renderPartite();
 });
@@ -2159,13 +2276,18 @@ function paInfo(i) { // finestra della partita: risultato, gol, rigori sbagliati
 Object.assign(act, {
   "pa-tab"(b) { pref.paTab = b.dataset.v; savePref(); renderPartite(); },
   "pa-mode"(b) { pref.paMode = b.dataset.v; savePref(); renderPartite(); },
-  "pa-retry"() { delete paTeamList[`${paLg()}|${paSeason()}`]; paRes = null; renderPartite(); },
+  "pa-retry"() { paRes = null; renderPartite(); },
+  "pa-pick"(b) { const k = b.dataset.k; pref[k] = { id: b.dataset.id, n: b.dataset.n, l: b.dataset.l }; paTq[k] = ""; paTr[k] = undefined; savePref(); renderPartite(); },
+  "pa-unpick"(b) { // togliendo la prima resta la seconda (diventa la ricerca di una squadra sola)
+    if (b.dataset.k === "paT1") { pref.paT1 = pref.paT2 || null; pref.paT2 = null; } else pref.paT2 = null;
+    savePref(); renderPartite();
+  },
+  "pa-fclear"() { pref.paF = {}; savePref(); renderPartite(); },
   "pa-more"(b) { paMore[b.dataset.v] = !paMore[b.dataset.v]; renderPartite(); },
   "pa-info"(b) { const i = tr().items.find((x) => x.id === b.dataset.id); if (i) paInfo(i); },
-  "pa-day"(b) { // giorno di partite prima/dopo (calendario della competizione), se no un giorno
-    const dir = Number(b.dataset.v), d = paDay(), cal = (paRes?.key === paKey() && paRes.cal) || [];
-    const next = dir > 0 ? cal.find((x) => x > d) : [...cal].reverse().find((x) => x < d);
-    pref.paDate = next || new Date(Date.parse(d) + dir * 864e5).toISOString().slice(0, 10); savePref(); renderPartite();
+  "pa-rd"(b) { // giornata prima/dopo
+    const l = paRes?.key === paKey() ? paRes.rounds || [] : [], i = l.indexOf(paRd(paRes)) + Number(b.dataset.v);
+    if (l[i]) { pref.paRd = l[i].k; savePref(); renderPartite(); }
   },
   async "pa-tog"(b) {
     const t = tr(), id = b.dataset.id;

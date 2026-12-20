@@ -2,6 +2,18 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.13 — 20 dicembre 2026
+- Partite: in «Le mie» puoi filtrare per competizione, stagione, squadra e anno e ordinare per più recenti, meno recenti,
+  competizione o più gol. Gli stessi filtri valgono anche per le statistiche; «Togli i filtri» le rimostra tutte.
+- Partite: la stagione si calcola dalla data della partita (da luglio comincia la nuova, es. 25/26), uguale per tutte le
+  competizioni; Mondiali ed Europei d'estate vanno nella stagione appena finita (Mondiali 2026 = 25/26).
+- Partite: «Per squadra» rifatta. Scrivi il nome della squadra (anche «Italia», «Inter»…) e la scegli dai suggerimenti:
+  vedi tutte le sue partite, in ogni competizione, dal 2003 a oggi. «Contro» (facoltativa) = solo gli scontri diretti con
+  un'altra squadra; togliendo una delle due torna la ricerca di una squadra sola. Competizione e stagione sono facoltative.
+  Per le nazionali ESPN dà solo le partite degli ultimi anni.
+- Partite: «Per giorno» diventa «Per giornata»: scegli competizione e stagione, poi la giornata (‹ › per la precedente
+  o la successiva). Nelle coppe ci sono i turni (fase campionato con le sue giornate, ottavi, quarti, finale…).
+
 1.12 — 20 dicembre 2026
 - Nuova sezione Partite: segni le partite di calcio che hai visto. In «🔍 Cerca» scegli la competizione e il giorno (‹ › per il giorno
   di partite prima o dopo) oppure la squadra e la stagione, poi tocchi ＋. Dati da ESPN: campionati principali europei, coppe nazionali,
