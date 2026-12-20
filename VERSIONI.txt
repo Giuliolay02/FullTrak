@@ -2,6 +2,42 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.10 — 20 dicembre 2026
+- 📚 Libreria: la tua biblioteca di Libib dentro FullTrak, con le copertine. In «Tutte» una scheda per collezione con le copertine
+  degli ultimi aggiunti; toccala per vedere tutta la collezione, ordinata per titolo, autore, ultimi aggiunti o data di uscita.
+  In alto cerchi per titolo, autore o ISBN in tutte le collezioni.
+- Tocca un libro per la sua scheda: titolo, autori, collezione, tipo, ISBN, editore, data di uscita, pagine, copie, stato della lettura
+  (Da leggere, In lettura, Letto, Abbandonato) con le date, voto, tag, note, descrizione e copertina. «Elimina» chiede prima.
+- «+ Aggiungi»: scrivi l'ISBN e «🔍 Prendi i dati dall'ISBN» riempie da solo titolo, autori, editore, data, pagine, descrizione e copertina
+  (da Google Libri o Open Library).
+- «📥 Importa da Libib»: scegli i file .csv esportati da Libib (anche tutti insieme). Reimportandoli non fa doppioni: aggiorna
+  quelli già importati (prima scarica una copia di sicurezza) e lascia com'è un libro che hai cambiato in FullTrak.
+- «Collezioni»: nome, colore e ordine delle collezioni (anche trascinando le schede, tieni premuto).
+- «📷 Scansiona», come in Libib: inquadri il codice a barre del libro col telefono e, se Google Libri o Open Library lo conoscono, viene
+  aggiunto subito nella collezione scelta in alto. Puoi scansionarne uno dopo l'altro. Se è già nella libreria te lo dice; se non viene
+  trovato, «Scrivi i dati» apre la scheda col codice già scritto. Sul PC (la fotocamera lì di solito non legge i codici) scrivi il codice
+  o usa un lettore di codici a barre USB, poi Invio.
+- Le uscite da edicola (Gazzette, Serie Oro…) hanno lo stesso codice a barre per tutti i numeri: se la scansione trova il codice già nella
+  libreria, «Aggiungi un altro numero» apre la scheda con i dati del numero più alto della serie; cambi il numero nel titolo e salvi.
+- «🔎 Cerca su Amazon» (nella scheda del libro e accanto ai codici non trovati dalla scansione) apre amazon.it nel browser già
+  cercando quel codice: guardi i dati e li scrivi nella scheda.
+- Un libro si può collegare a una serie di Anime & Manga: aprendo il libro FullTrak propone da solo la serie col titolo giusto
+  («Forse è …» → «Collega»), se no la scrivi in «Serie in Anime & Manga» (con i suggerimenti). Se ci sono altri volumi con lo
+  stesso titolo, chiede se collegare anche quelli. Collegato a una serie Manga, Manhwa o Manhua il libro diventa «Letto»
+  (in Anime & Manga → Tipi, la casella «📚 Libro letto» sceglie quali tipi lo fanno; con solo l'anime no).
+  Nella finestra della serie c'è sempre la riga «▸ 📚 Nella libreria (quanti, quanti letti)»: si apre con le copertine; sotto, «🔎 Cerca nella Libreria e
+  collega» mostra i libri trovati col nome della serie e cerca per titolo, autore o ISBN: scegli tu «Collega» o «Scollega» libro per libro
+  (o «Collega tutti»).
+- Simbolo del collegamento: in Libreria i libri collegati hanno 🔗 sulla copertina; in Anime & Manga le serie con libri
+  collegati hanno l'etichetta «📚 quanti» a destra, accanto ai collegamenti (si nasconde con «Dettagli» spento).
+- Libreria: le date (uscita, iniziato, finito) le scrivi solo tu: «Prendi i dati dall'ISBN», la scansione e l'importazione da Libib
+  non riempiono più la data di uscita, e «Letto» o «In lettura» non mettono più la data di oggi da soli.
+- Libreria: filtro «Non collegati» per vedere solo i libri senza serie di Anime & Manga (in «Tutte» mostra tutti quelli da collegare).
+- Corretto: «Sincronizza» dava «Errore: Unexpected end of JSON input» quando i dati superano 1 MB (succede con la Libreria):
+  ora FullTrak li scarica da GitHub in un altro modo, senza limite.
+- Finestra della serie più compatta: per stagioni, manga, film e volumi si vedono solo nome e numero; date, «Prendi da»,
+  riviste e riletture sono sotto «▸ Dettagli».
+
 1.9 — 20 dicembre 2026
 - Tasto Indietro: dentro una sezione, l'Indietro del telefono e il tasto laterale del mouse riportano alla pagina di prima invece di chiudere l'app: da una categoria aperta (Cose da fare, Liste, Progetti) all'elenco delle categorie, da una sezione alla schermata d'inizio. Con una finestra aperta prima chiudono la finestra (se hai cambiato qualcosa chiedono prima).
 
