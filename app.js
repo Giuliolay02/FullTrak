@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.8"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.9"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -1057,15 +1057,37 @@ function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
   return new Promise((res) => box.addEventListener("close", () => res(box.returnValue === "ok"), { once: true }));
 }
 
+function goHome() { view = { screen: "home" }; q = ""; applyLook(); render(); scrollTo(0, 0); }
+/* Indietro del telefono, tasto laterale del mouse, Alt+←: prima chiude finestre e menù aperti (restando nella sezione), poi torna alla home.
+   (Il tasto Indietro del telefono con una finestra aperta la chiude già da solo: closedby, senza toccare la cronologia.) */
+if (history.state?.ft) history.replaceState(null, ""); // ricaricata dentro una sezione: si riparte dalla home
+// Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti). navTop = il passo in cima.
+let navTop = null;
+const navPush = (ft) => { history.pushState({ ft }, ""); navTop = ft; };
+const tdCatOpen = () => view.screen === "tracker" && !!tr()?.cats?.length && tdView(tr()) !== null;
+addEventListener("popstate", () => {
+  const popped = navTop; navTop = history.state?.ft || null;
+  const open = [...document.querySelectorAll("dialog[open]")], pops = [...document.querySelectorAll(":popover-open")];
+  if (open.length || pops.length) {
+    pops.forEach((p) => p.hidePopover());
+    open.reverse().forEach((d) => (d.requestClose ? d.requestClose() : d.close())); // requestClose: se avevi cambiato qualcosa chiede prima
+    if (popped) navPush(popped);
+    return;
+  }
+  if (navTop === "sezione" && tdCatOpen()) { pref.tdView = { ...pref.tdView, [tr().id]: null }; savePref(); renderTodo(); scrollTo(0, 0); return; } // dalla categoria all'elenco delle categorie
+  if (view.screen !== "home") goHome();
+});
+
 /* ---------- Azioni (pulsanti con data-act) ---------- */
 const act = {
   hs: (b) => { const r = b.parentElement.querySelector(".fchips"); r.scrollBy({ left: +b.dataset.d * r.clientWidth * 0.7, behavior: "smooth" }); },
-  home() { view = { screen: "home" }; q = ""; applyLook(); render(); scrollTo(0, 0); },
+  home() { const n = navTop === "cat" ? 2 : navTop ? 1 : 0; if (n) { navTop = null; history.go(-n); } else goHome(); }, // toglie i passi dalla cronologia (popstate → goHome)
   open(b) {
     view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = "";
     if (tr()?.type === "conto") { view.month = contoStart(tr()); flt = structuredClone(FLT0); }
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
+    if (!navTop) navPush("sezione"); // Indietro (telefono, mouse) torna alla home invece di uscire
     if (!["conto", "todo", "week", "cibo"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
@@ -1965,7 +1987,10 @@ act["td-tag"] = (b) => { pref.tdTag = { ...pref.tdTag, [tr().id]: b.dataset.v ==
 act["td-tagadd"] = (b) => { const f = dlg.querySelector('[data-o="tagsTxt"]'), l = tagsParse(f.value);
   if (!l.some((g) => g.toLowerCase() === b.dataset.tag.toLowerCase())) f.value = [...l, b.dataset.tag].join(", ");
   odraft.tagsTxt = f.value; f.dispatchEvent(new Event("input", { bubbles: true })); };
-act["td-view"] = (b) => { const v = b.dataset.v === "*" ? null : b.dataset.v; pref.tdView = { ...pref.tdView, [tr().id]: v }; savePref(); if ($("#td-cat")) $("#td-cat").value = v || ""; renderTodo(); };
+act["td-view"] = (b) => { const v = b.dataset.v === "*" ? null : b.dataset.v;
+  if (v === null && navTop === "cat") { history.back(); return; } // "Tutte" = come Indietro: toglie il passo (popstate rimette l'elenco)
+  if (v !== null && navTop === "sezione") navPush("cat");
+  pref.tdView = { ...pref.tdView, [tr().id]: v }; savePref(); if ($("#td-cat")) $("#td-cat").value = v || ""; renderTodo(); };
 function renderTodoEdit() {
   const o = odraft;
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${tr().names ? "Nome" : "Cosa da fare"}</h2>

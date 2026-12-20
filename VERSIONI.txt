@@ -2,6 +2,9 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.9 — 20 dicembre 2026
+- Tasto Indietro: dentro una sezione, l'Indietro del telefono e il tasto laterale del mouse riportano alla pagina di prima invece di chiudere l'app: da una categoria aperta (Cose da fare, Liste, Progetti) all'elenco delle categorie, da una sezione alla schermata d'inizio. Con una finestra aperta prima chiudono la finestra (se hai cambiato qualcosa chiedono prima).
+
 1.8 — 19 dicembre 2026
 - Cibo: nella spesa e nella dispensa puoi scrivere quantità e unità di misura (pezzi, g, kg, ml, l, confezioni) accanto al nome, quando aggiungi o toccando la voce. Anche le voci della spesa ora si toccano per cambiarle.
 - Quando segni comprata una cosa, la quantità passa in dispensa: se c'era ancora con la stessa unità si somma.
