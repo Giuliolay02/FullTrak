@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.10"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.12"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -41,6 +41,25 @@ const listeBlank = () => ({ ...todoBlank(), id: "liste", name: "Liste", names: t
 // 1.10: Libreria = copia della biblioteca di Libib, collezioni = categorie (vedi la sezione Libreria più sotto)
 const libriBlank = () => ({ id: "libri", type: "libri", name: "Libreria", items: [], deleted: {}, cats: [], catsU: 0 });
 // 1.7: Cibo = Spesa + Dispensa + Menù della dieta; categorie = posti della dispensa (id fissi)
+// 1.11: Pringles = gusti da collezionare (catalogo nella sezione Pringles più sotto)
+// 1.12: Partite = partite di calcio viste (dati da ESPN, sezione Partite più sotto)
+const partiteBlank = () => ({ id: "partite", type: "partite", name: "Partite", items: [], deleted: {} });
+const pringlesBlank = () => ({ id: "pringles", type: "pringles", name: "Pringles", items: [], deleted: {} });
+// Catalogo dei gusti (fonti e regole nella sezione Pringles più sotto)
+// Foto: "K…" = images.kglobalservices.com/www.pringles.com…, "T…" = www.taquitos.net/im/… (prImg)
+const PRINGLES = {
+  it: [["Original", "K_it/it_it/product/product_6598149/prod_img-6598525_05053990138722_a1n1_org_3d.png"], ["Paprika", "K_it/it_it/product/product_6581769/prod_img-6584229_05053990161669_a1n1_hpr_3d.png"], ["Sour Cream & Onion", "K_it/it_it/product/product_6598150/prod_img-6598524_05053990127740_a1n1_sco_3d.png"], ["Hot & Spicy", "K_it/it_it/product/product_6609586/prod_img-6609835_05053990127665_a1n1_hs_3d.png"], ["Pizza", "K_it/it_it/product/product_8491992/prod_img-5739503_pringles_pizza.png"], ["Texas Barbecue", "K_it/it_it/product/product_6786220/prod_img-6793285_05053990127627_a1n1_bbq_3d.png"], ["Ketchup", "K_it/it_it/product/product_6595010/prod_img-6597300_05053990146864_a1n1_ket_3d.png"], ["Emmental", "K_it/it_it/product/product_6574770/prod_img-6575492_05053990150236_a1n1_emc_3d.png"], ["Smokey Bacon", "K_it/it_it/product/product_6598984/prod_img-6599362_meghan_smokey_bacon.png"], ["Cheese & Onion", "K_it/it_it/product/product_6574745/prod_img-3358300_pringles_cheese_and_onion_new.png"], ["Mediterranean Herbs & Olives", "K_it/it_it/product/product_7828531/prod_img-7828536_frame_9.png"], ["Minis Original", "K_it/it_it/product/product_7699718/prod_img-7725186_pringles-minis-grab-and-go.png"], ["Italian Style Pesto", "K_it/it_it/product/product_8045845/prod_img-8152832_pesto_new.png"], ["Mexican Style Spicy Salsa", "K_it/it_it/product/product_8045848/prod_img-8152834_mexican.png"], ["Secret Santa", "K_it/it_it/product/product_8185767/prod_img-8185810_secret_santa-removebg-preview.png"], ["Nachos Original", "K_it/it_it/product/product_8094201/prod_img-8149348_original.png"], ["Nachos Cheese", "K_it/it_it/product/product_8094212/prod_img-8149351_cheese.png"]],
+  eu: [["Salt & Vinegar", "K.uk/en_gb/product/product_3311028/prod_img-4451464_05053990138746_a1n1.png"], ["Prawn Cocktail", "K.uk/en_gb/product/product_3310719/prod_img-2927299_05053990138654_a1n1.png"], ["Sweet Paprika", "K_de/de_de/product/product_3311029/prod_img-3311065_pringles_regular_sweet_paprika_large_can.png"], ["Cream Cheese & Herbs", "K_de/de_de/product/product_5756892/prod_img-5756900_ok1.png"], ["Black Truffle & Butter", "K_de/de_de/product/product_7846064/prod_img-7846141_ok3.png"], ["Canadian Style Sweet & Smoky BBQ", "K.uk/en_gb/product/product_8045846/prod_img-8152833_bbq.png"], ["Pigs in Blankets", "K.uk/en_gb/product/product_8185764/prod_img-8185811_pringles_basepringles_pigsinblankets_sms__165g_label_a1n1.png_j-removebg-preview.png"], ["Minis BBQ", "K_ie/en_ie/product/product_7700062/prod_img-7725183_bbq_multipack_6ct.png"], ["Minis Sour Cream & Onion", "K_ie/en_ie/product/product_7700059/prod_img-7725187_sour_cream_single.png"], ["Nachos Paprika", "K_de/de_de/product/product_8094217/prod_img-8149352_paprika.png"], ["HOT Smokin' BBQ Ribs", "K.uk/en_gb/product/product_4118703/prod_img-4126558_5_11.png"], ["HOT Sweet Chilli", "K.uk/en_gb/product/product_4118726/prod_img-4126562_3_76.png"], ["HOT Kickin' Sour Cream", "K.uk/en_gb/product/product_4118716/prod_img-4126554_1_2531.png"], ["HOT Mexican Chilli & Lime", "K.uk/en_gb/product/product_4118732/prod_img-4126567_6_276.png"], ["HOT Cheese & Chilli", "K.uk/en_gb/product/product_4118058/prod_img-4126546_2_50.png"], ["HOT Flamin' Cheese", "K_gr_en/en_gr/product/product_4118058/prod_img-4126546_prod_img-4126546_stg3_hot_cheese_-_05053990175888.png"], ["HOT Fried Chicken", "K.uk/en_gb/product/product_5756896/prod_img-5756901_5053990182909.png"], ["Tzatziki", "K_gr_en/en_gr/product/product_7846061/prod_img-7846139_05053990168675_c1n1.png"], ["Cheese Fondue", "https://img-cdn.heureka.group/v1/912a0250-c80e-4aac-8a1a-9a553d9c61e0.jpg?width=400&height=400"], ["Honey Glazed Ham", "https://i.pinimg.com/564x/89/76/0e/89760e896c6b315565cd16beca1d50bd.jpg"], ["Ham & Cheese", "K_hu/hu_hu/product/product_6604910/prod_img-6594569_708471-pringles_regular_ham_amp_cheese-hch_large_can_meghan.png"], ["Ranch", "https://i5.walmartimages.com/asr/65a58318-611b-459b-8699-028da14dbf3d.4c6a3df850b856b5e02aa9602fd54ba1.jpeg"], ["Minecraft Suspicious Stew", "https://i.ebayimg.com/images/g/l5wAAOSwEc5km8tr/s-l1600.jpg"], ["Flame Spicy BBQ", "K_fr/fr_fr/product/product_11093193/prod_img-11093239_pringles-flame-spicky.png"], ["Loaded Fries Cheeseburger", "https://andalubox.com/wp-content/uploads/2026/06/WhatsApp-Image-2026-06-17-at-12.40.46.jpeg"]],
+  mondo: [["Mingles Sweet & Salty", "K_us/en_us/product/product_7635943/prod_img-8163226_00038000337239_00038000337239_c1n1.png"], ["7-Layer Dip", "Tsn3/Pringles-7Layer.webp"], ["All Dressed", "Tsn2/Pringles-AllDressed.webp"], ["BBQ Steak", "Tsn2/Pringles-BBQSteak.webp"], ["Bacon & Cheese Potato", "Tsn/Pring-BaconCheese.jpg"], ["Bacon Ranch", "Tsn/Pringles-BaconRanch.jpg"], ["Beer Can Chicken", "Tsn3/Pringles-BeerCanChick.webp"], ["Beer Cheese Burger", "Tsn3/Pringles-BeerCB.webp"], ["Beer-braised Steak", "Tsn3/Pringles-BeerSteak.webp"], ["Blueberry & Hazelnut", "Tsn/Pringles-Blueberry.jpg"], ["Bourbon BBQ", "Tsn2/Pringles-BourbonBBQ.webp"], ["Bourbon Barbecue Chicken", "Tsn/Pringles-BourbonBBQ.jpg"], ["Bruschetta", "Tsn/Pringles-Brusch.jpg"], ["Buffalo Ranch", "Tsn/Pringles-BuffRanch.jpg"], ["Buffalo Ranch Dip", "Tsn/Pringles-BuffaloRanch.jpg"], ["Buffalo Wild Wings Asian Zing", "Tsn3/Pringles-BWW-Asian.webp"], ["Buffalo Wild Wings Medium Buffalo", "Tsn3/Pringles-BWW-Buffalo.webp"], ["Buffalo Wild Wings Parmesan Garlic", "Tsn3/Pringles-BWW-ParmGarlic.webp"], ["Burger King Bacon Double Cheese XL", "Tsn3/Pringles-BKBaconDouble.webp"], ["Caribbean Spiced Chicken", "Tsn3/Pringles-CaribbeanSpiced.webp"], ["Carnitas Taco", "Tsn3/Pringles-Carnitas.webp"], ["Cheddar & Sour Cream", "Tsn/Pringles-CSC.jpg"], ["Cheddar Cheese Lightly Salted", "Tsn/Pringles-Cheddar-LS.jpg"], ["Cheeseburger", "Tsn/pringles-cheeseburger.jpg"], ["Cheesy Cheese", "Tsn3/Pringles-CheesyCheese.webp"], ["Cheesy Fries", "Tsn/Pringles-CheesyFries.jpg"], ["Cheesy Jalapeño Popper", "Tsn3/Pringles-JalaPopper.webp"], ["Cheesy Quesadilla", "Tsn/Pringles-Quesadilla.jpg"], ["Cheez Ummms Cheddar & Sour Cream", "Tsn/Pringles-Ummms-CSC.jpg"], ["Cheez Ummms Mild Jalapeño Cheddar", "Tsn/Pringles-CheezUmmms-JalaChed.jpg"], ["Cheez Ums", "Tsn/Pringles-CheezUms.jpg"], ["Cheez-Ummms 4 Cheese", "Tsn/Pringles-CheezUmmms-4.jpg"], ["Chef Morgan Black Truffle Velvet Mashed Potatoes", "Tsn2/Pringles-ChefMorgan-Truffle.webp"], ["Chef Morgan Classic M5 Steak with Foie Gras", "Tsn2/Pringles-ChefMorganSteak.webp"], ["Chef Morgan French Style Chicken Twister with Morel", "Tsn2/Pringles-ChefMorgan-Chicken.webp"], ["Chile con Queso", "Tsn/Pringles-ChileConQueso.jpg"], ["Chile y Limón", "Tsn/Pringles-ChileLimon.jpg"], ["Chili Cheese Fries", "Tsn2/Pringles-ChiliCheeseFries.webp"], ["Chili Cheese", "Tsn/Pringles-ChiliCheese.jpg"], ["Churrasco", "Tsn2/Pringles-Churrasco.webp"], ["Cinnamon & Sugar", "Tsn/Pringles-CinnsSugar.jpg"], ["Crunchy Dill", "Tsn/PringlesCDill.jpg"], ["Cucumber & Sea Salt", "Tsn2/Prinkles-CukeSS.webp"], ["Curry Flavour", "Tsn/Pringles-Curry.jpg"], ["Dill Pickle", "Tsn2/Pringles-DillPickle.webp"], ["Dippers Bacon Cheddar", "Tsn3/Pringles-Dippers-BaconChed.webp"], ["Dippers French Onion", "Tsn3/Pringles-Dippers-Onion.webp"], ["Dippers Original Extra Thick", "Tsn3/Pringles-Dippers.webp"], ["Elote Mexican Street Corn", "Tsn2/Pringles-Elote.jpg"], ["Enchilada Adobada", "Tsn2/Pringles-Adobada.jpg"], ["Everything Bagel", "Tsn2/Pringles-Everything.webp"], ["Extra Hot Chili & Lime", "Tsn/Pringles-XHot.jpg"], ["Extreme Blazin' Buffalo Wing", "Tsn/Pringles-ExtremeBuffalo.jpg"], ["Extreme Kickin' Cheddar", "Tsn/PringlesExtreme-Cheddar.jpg"], ["Extreme Screamin' Dill Pickle", "Tsn/Pringles-Pickle.jpg"], ["Extreme Smokin' Hot Ranch", "Tsn/Pringles-Extreme-Ranch.jpg"], ["Extreme Torchin' Tamale", "Tsn/Pringles-Tamale.jpg"], ["Family Faves Cheddar BBQ", "Tsn/Pringles-Faves-BBQ.jpg"], ["Family Faves Taco Night", "Tsn/Pringles-Faves-Taco.jpg"], ["Family Faves White Cheddar Pop", "Tsn/Pringles-WhiteCheddarPop.jpg"], ["Fat Free Barbecue", "Tsn/Pringles-FF-BBQ.jpg"], ["Fiery Hot", "Tsn/Pringles-Fiery.jpg"], ["Food Truck Flavors Cheeseburger", "Tsn/Pringles-Truck-Cheeseburger.jpg"], ["Food Truck Flavors Kickin' Chicken Taco", "Tsn/Pringles-ChickenTaco.jpg"], ["Frank's Red Hot Chile 'n Lime", "Tsn/Pringles-Franks-ChiliLime.jpg"], ["Frank's Red Hot Original", "Tsn/Pringles-Franks-Orig.jpg"], ["Frank's Red Hot Wing Buffalo", "Tsn/Pringles-FranksWing.jpg"], ["French Fries & Ketchup", "Tsn2/Pringles-FriesKetchup.jpg"], ["French Onion Dip", "Tsn/Pringles-FrenchOnion.jpg"], ["Fried Onion Ring", "Tsn2/Pringles-FriedOnion.jpg"], ["Game Time Philly Cheesesteak", "Tsn/Pringles-Cheesesteak.jpg"], ["Game Time Zesty Queso", "Tsn/Pringles-ZestyQueso.jpg"], ["Grilled Beer Brat", "Tsn3/Pringles-BeerBrat.webp"], ["Grilled Shrimp", "Tsn/Pringles-Shrimp.jpg"], ["Harvest Blends Multigrains Farmhouse Cheddar", "Tsn2/Pringles-HarvestBlends-Ched.webp"], ["Harvest Blends Multigrains Homestyle Ranch", "Tsn2/Pringles-HarvestBlends-Ranch.webp"], ["Harvest Blends Sweet Potato Sea Salt", "Tsn2/Pringles-HarvestBlends-SPSS.webp"], ["Harvest Blends Sweet Potato Smoky BBQ", "Tsn2/Pringles-HarvestBlends-SPBBQ.png"], ["Honey Mustard", "Tsn/Pringles-HM.jpg"], ["Hot & Spicy Wonton", "Tsn/Pringles-Wonton.jpg"], ["Hot Blazin' Fried Chicken", "Tsn3/Pringles-HotBlazinChicken.webp"], ["Hot Honey", "Tsn2/Pringles-HotHoney.jpg"], ["Hot Ones Los Calientes Barbacoa", "Tsn2/Pringles-HotOnes-Barbacoa.webp"], ["Hot Ones Los Calientes Rojo", "Tsn2/Pringles-HotOnes-Rojo.webp"], ["Hot Scary Cheese & Chilli", "Tsn3/Pringles-HotChiliCheese.webp"], ["Italian Meatball", "Tsn3/Pringles-ItalianMeatball.webp"], ["Jalapeno", "Tsn/Pringles-Jala.jpg"], ["Jalapeno Cheddar", "Tsn/Pringles-JalaChed.jpg"], ["Jalapeño Bacon", "Tsn/Pringles-JalaBacon.jpg"], ["Jamaican Jerk", "Tsn/Pringles-Jerk.jpg"], ["Las Meras Meras Habaneras", "Tsn2/Pringles-Habaneras.webp"], ["Lime & Tart", "Tsn2/Pringles-LimeTart.webp"], ["Loaded Baked Potato", "Tsn/Pringles-LoadedBP.jpg"], ["Loaded Potato Skins", "Tsn3/Pringles-LoadedPotato.webp"], ["Loud Mighty Margherita Pizza", "Tsn/Pringles-Loud-MargPizza.jpg"], ["Loud Salsa Fiesta", "Tsn/Pringles-Loud-Salsa.jpg"], ["Loud Spicy Queso", "Tsn/Pringles-Loud-Queso.jpg"], ["Loud Super Cheesy Italian", "Tsn/Pringles-Loud-Italian.jpg"], ["Loud Zesty Ranch Corn Crisps", "Tsn/Pringles-Loud-Ranch.jpg"], ["Mango Salsa", "Tsn/Pringles-MangoSalsa.jpg"], ["Meaty Cheese Lasagna", "Tsn3/Pringles-MeatyLasagna.webp"], ["Medium Buffalo Wing", "Tsn3/Pringles-BuffWing.webp"], ["Medium Ghost Pepper Ranch", "Tsn3/Pringles-GhostRanch.webp"], ["Medium Spicy Guacamole", "Tsn3/Pringles-SpicyGuac2025.webp"], ["Medium Spicy Loaded Nachos", "Tsn3/Pringles-SpicyLoadedNachos.webp"], ["Memphis BBQ", "Tsn/Pringles-MemphisBBQ.jpg"], ["Mild Carolina Pulled Pork", "Tsn3/Pringles-CarolinaPulled.webp"], ["Minecraft Spicy TNT", "Tsn2/Pringles-MinecraftTNT.webp"], ["Mingles BBQ & Pizza", "Tsn3/Pringles-Mingles-BBQPizza.webp"], ["Mingles Cheddar & Sour Cream", "Tsn2/Pringles-Mingles-CSC.webp"], ["Mingles Cinnamon & Sugar", "Tsn3/Pringles-Mingles-Cinn.webp"], ["Mingles Dill Pickle & Ranch", "Tsn2/Pringles-Mingles-Pickle.webp"], ["Mingles Jalapeño & Queso", "Tsn3/Pringles-Mingles-JalaQueso.webp"], ["Mingles Sharp White Cheddar & Ranch", "Tsn2/Pringles-Mingles-WhiteRanch.webp"], ["Multi Grain Cheesy Cheddar", "Tsn/Pringles-Multi-Ched.jpg"], ["Multi Grain Creamy Ranch", "Tsn/Pringles-Multi-Ranch.jpg"], ["Multi Grain Truly Original", "Tsn/Pringles-Multi-Orig.jpg"], ["Nashville Hot Chicken", "Tsn2/Pringles-NashvilleChicken.jpg"], ["Nissin Top Ramen Chicken", "Tsn/Pringles-TopRamen.jpg"], ["Onion Crouton Soup", "Tsn/Pringles-OnionCrouton.jpg"], ["Orange Colored Crisps", "Tsn/Pringles-Orange.jpg"], ["Original 100 Calorie Packs", "Tsn/Pringles100cal.jpg"], ["Original Colored Crisps Blue Summer 2004", "Tsn/Pringles-Blue.jpg"], ["Original Colored Crisps Red Summer 2004", "Tsn/Pringles-Colored-Summer04.jpg"], ["Original Lightly Salted", "Tsn2/Pringles-LightlySalted.jpg"], ["Parmesan & Roasted Garlic", "Tsn2/Pringles-ParmGarlic.jpg"], ["Pecan Pie", "Tsn/Pringles-PecanPie.jpg"], ["Philly Cheesesteak", "Tsn2/Pringles-PhillyCheese.jpg"], ["Pickle Rick", "Tsn2/Pringles-PickleRick.jpg"], ["Pigs in a Blanket", "Tsn/Pringles-Pigs.jpg"], ["Pizza-licious", "Tsn/Pringles-PL.jpg"], ["Prints Daytona 500", "Tsn/PringlesPrints-Daytona.jpg"], ["Prints Guinness World Records 2006", "Tsn/Pringles-Guiness2006.jpg"], ["Prints Music Trivia", "Tsn/Pringles-PrintsMusic.jpg"], ["Prints Trivial Pursuit", "Tsn/Pringles-Prints-Orig.jpg"], ["Ranch-Rageous", "Tsn/pringlesranchrageous.jpg"], ["Reduced Fat Original", "Tsn/Pringles-ReducedFat.jpg"], ["Restaurant Cravers Cheeseburger", "Tsn/Pringles-Rest-CB.jpg"], ["Restaurant Cravers Cheesy Fries", "Tsn/Pringles-RC-CheesyFries.jpg"], ["Restaurant Cravers Mexican Layered Dip", "Tsn/Pringles-Rest-Mexican.jpg"], ["Restaurant Cravers Mozzarella Sticks & Marinara", "Tsn/Pringles-Rest-Mozz.jpg"], ["Restaurant Cravers Onion Blossom", "Tsn/Pringles-Rest-Onion.jpg"], ["Restaurant Cravers Slow Cooked BBQ", "Tsn/Pringles-RC-SlowCookedBBQ.jpg"], ["Reuben", "Tsn2/Pringles-Reuben.jpg"], ["Rewind Edition Cheddar Cheese", "Tsn/Pringles-Rewind-Cheddar.jpg"], ["Rewind Edition Newfangled Potato Crisps The Original", "Tsn/Pringles-Retro.jpg"], ["Rewind Edition Sour Cream & Onion", "Tsn/Pringles-Rewind-SCO.jpg"], ["Rice Fusion Indian Chicken Tikka Masala", "Tsn2/Pringles-Rice-Masala.jpg"], ["Rice Fusion Malaysian Red Curry", "Tsn2/Pringles-Rice-Curry.jpg"], ["Rice Fusion Peking Duck with Hoisin Sauce", "Tsn2/Pringles-Rice-Peking.jpg"], ["Ridges Original", "Tsn/Pringles-Ridges-Orig.jpg"], ["Roasted Turkey", "Tsn2/Pringles-Turkey.jpg"], ["Rotisserie Chicken", "Tsn2/Pringles-RotisChick.jpg"], ["Sabor Boo Yah!", "Tsn2/Pringles-BooYah.webp"], ["Sabor Drop Surprise", "Tsn2/Pringles-DropSurprise.webp"], ["Salsa", "Tsn/Pringles-Salsa.jpg"], ["Salsa Verde", "Tsn/Pringles-SalsaVerde.jpg"], ["Salsa de Chile Habanero", "Tsn/Pringles-SalsaHaba.jpg"], ["Scorchin' BBQ", "Tsn2/Pringles-ScorchinBBQ.jpg"], ["Scorchin' Buffalo", "Tsn2/Pringles-Scorchin-Buff.jpg"], ["Scorchin' Cheddar", "Tsn2/Pringles-ScorchinChed.jpg"], ["Scorchin' Chili & Lime", "Tsn2/Pringles-ScorchinChiliLime.jpg"], ["Scorchin' Hot Ones Los Calientes Verde", "Tsn2/Pringles-LosCalientesVerde.jpg"], ["Scorchin' Hot Ones The Classic Hot Sauce", "Tsn2/Pringles-ScorchinClassicHot.jpg"], ["Scorchin' Medium BBQ", "Tsn2/Pringles-Scorchin-MediumBBQ.webp"], ["Scorchin' Sour Cream & Onion", "Tsn2/Pringles-Scorchin-SCO.jpg"], ["Scorchin' Wavy Loaded Nachos", "Tsn2/Pringles-ScorchinWavyNachos.jpg"], ["Seaweed", "Tsn/Pringles-Seaweed.jpg"], ["Select Bold Crunch Jalapeno Ranch", "Tsn/PringlesSelect-JalaRanch.jpg"], ["Select Bold Crunch Potato Cheddar Jack", "Tsn/PringlesSelect-CheddarJack.gif"], ["Select Bold Crunch Potato Southwestern Barbecue", "Tsn/Pringles-SelectSWB.jpg"], ["Select Cinnamon Sweet", "Tsn/PringlesSelect-CinnSweet.jpg"], ["Select Parmesan Garlic", "Tsn/PringlesSelect-ParmGar.jpg"], ["Select Sun Dried Tomato", "Tsn/PringlesSelect-Tomato.jpg"], ["Select Sweet Potato Honey Chipotle Barbecue", "Tsn/Pringles-SelectHoneyChip.jpg"], ["Select Szechuan Barbecue Rice Crisps", "Tsn/Pringles-Select-Szech.jpg"], ["Seriously Rich Cheesy Garlic", "Tsn3/Pringles-Korea-CheesyGarlic.webp"], ["Sharp White Cheddar", "Tsn3/Pringles-SharpWhite.webp"], ["Smokey BBQ", "Tsn/Pringles-Smoky.jpg"], ["Smokey BBQ Lovers Pizza", "Tsn3/Pringles-BBQPizza.webp"], ["Smoky Cheddar", "Tsn3/Pringles-SmokyChed.webp"], ["Smoky Mesquite BBQ", "Tsn3/Pringles-SmokyMesquite.webp"], ["Smoky Texas BBQ", "Tsn/Pringles-TexasBBQ.jpg"], ["Soft-Shell Crab", "Tsn/Pringles-Crab.jpg"], ["Spicy Cajun", "Tsn/Pringles-SC.jpg"], ["Spicy Guacamole", "Tsn/Pringles-SpicyGuac.jpg"], ["Spicy Texas Style BBQ", "Tsn3/Pringles-TexasBBQ.webp"], ["Sriracha Asian Chili Sauce", "Tsn/Pringles-Srir.jpg"], ["Stix Cheese", "Tsn/Pringles-Stix-Cheese.jpg"], ["Stix Honey Butter", "Tsn/PringlesStix-HoneyButter.jpg"], ["Stix Pizza", "Tsn/PringlesStix-Pizza.jpg"], ["Street Taco", "Tsn2/Pringles-StreetTaco.webp"], ["Super Hot Chili Lemon Crab", "Tsn2/Pringles-ChiliLemonCrab.webp"], ["Super Hot Spicy Crayfish", "Tsn3/Pringles-SpicyCrayfish.webp"], ["Super Hot Spicy Strips", "Tsn3/Pringles-SpicyStrips.webp"], ["Sweet Chili Sauce", "Tsn2/Pringles-SweetChili.webp"], ["Sweet Corn", "Tsn2/Pringles-SweetCorn.jpg"], ["Sweet Flavours Sweet Mayo Cheese", "Tsn2/Pringles-SweetMayo.jpg"], ["Sweet Mesquite BBQ", "Tsn/Pringles-SMBBQ.jpg"], ["Tangy Tomato Twist", "Tsn3/Pringles-TomatoTwist.webp"], ["Thai Sweet Chili", "Tsn/Pringles-TSChili.jpg"], ["Tortillas Cinnamon Sugar", "Tsn/Pringles-Tortillas-CinnSugar.jpg"], ["Tortillas Nacho Cheese", "Tsn/Pringles-Tortillas-Nacho.jpg"], ["Tortillas Southwest Ranch", "Tsn/Pringles-Tortillas-Ranch.jpg"], ["Tortillas Truly Original", "Tsn/Pringles-Tortillas-Orig.jpg"], ["Tortillas Zesty Salsa", "Tsn/Pringles-Tortillas-Salsa.jpg"], ["Wasabi & Soy Sauce", "Tsn/Pringles-WasabiSoy.jpg"], ["Wavy Applewood Smoked Cheddar", "Tsn2/Pringles-Wavy-Cheddar.jpg"], ["Wavy Chipotle Ranch", "Tsn2/Pringles-ChipotleRanch.jpg"], ["Wavy Classic Salted", "Tsn2/Pringled-Wavy-Salted.jpg"], ["Wavy Deep Fried Pickle", "Tsn2/Pringles-Wavy-Pickle.jpg"], ["Wavy Fire Roasted Jalapeño", "Tsn2/Pringles-Wavy-Jala.jpg"], ["Wavy Melted Pub Cheese", "Tsn2/Pringles-Wavy-MeltedPub.jpg"], ["Wavy Moa Burger", "Tsn2/Pringles-Wavy-Moa.jpg"], ["Wavy Pineapple Habanero", "Tsn2/Pringles-Wavy-PineHaba.jpg"], ["Wavy Sharp White Cheddar", "Tsn2/Pringles-Wavy-SharpChed.jpg"], ["Wavy Sweet & Spicy BBQ", "Tsn2/Pringles-Wavy-SweetSpicyBBQ.jpg"], ["Wavy Sweet & Tangy BBQ", "Tsn2/Pringles-Wavy-BBQ.jpg"], ["Wendy's Baconator", "Tsn2/Pringles-Baconator.jpg"], ["Wendy's Spicy Chicken", "Tsn2/Pringles-WendysChicken.jpg"], ["White Cheddar & Black Pepper", "Tsn/Pringles-ChedPepp.jpg"], ["White Cheddar", "Tsn/pringles-whitecheddar.jpg"], ["White Chocolate", "Tsn/Pringles-WhiteChoc.jpg"], ["White Chocolate Peppermint", "Tsn/Pringles-WhiteChocPepp.jpg"], ["Wild Spice", "Tsn/Pringles-WildSpice.jpg"], ["Wisconsin White Cheddar", "Tsn/Pringles-WiscWhite.jpg"], ["Xtra Fiery Sweet BBQ", "Tsn/Pringles-XtraFieryBBQ.jpg"], ["Mystery Flavour (Fallout 76)", "https://i.ebayimg.com/images/g/6RQAAeSw7nhpbAeF/s-l1200.jpg"], ["African Style Peri Peri", "https://candyfunhouse.com/cdn/shop/files/pringles-south-african-style-peri-peri-chips-india-102g-candy-funhouse-2025.png?v=1736440048"], ["Desi Masala Tadka", "https://m.media-amazon.com/images/I/71FySiLlc+L._AC_UF894,1000_QL80_.jpg"], ["Fusion Chutney", "https://i.ebayimg.com/images/g/uwwAAOSwgkZlrC9x/s-l1200.png"], ["Masala", "K_ca_en/en_ca/product/product_7084776/prod_img-7538859_00064100159396_a1n1_en-2048x2048.png"], ["Spicy Hot Pot", "K_ca_en/en_ca/product/product_7526173/prod_img-7538865_00064100159433_a1n1_en-2048x2048.png"], ["Barbecue Beef", "https://globalbiteco.com/cdn/shop/files/PringlesBBQ.jpg?v=1761943996"], ["Himalayan Pink Salt & Rose"], ["Black Pepper & Black Truffle"], ["Tomato", "https://globalbiteco.com/cdn/shop/files/R_2.png?v=1731003383"], ["Spicy Chili (Sichuan)"], ["Spicy Garlic Lobster", "https://www.dzkaba.com/cdn/shop/files/PringlesChinaSpicyLobster110g.png?v=1759678301"], ["Butter Caramel", "https://i.ebayimg.com/images/g/gmAAAeSwBRpphSFo/s-l1200.jpg"], ["Creamy Shrimp", "https://www.ktown4u.com/goods_files/SH0164/goods_images/000054/GD00053937.default.2.jpg"], ["Garlic Baked Potato", "https://theexoticclub.com/cdn/shop/files/photo_500x.png?v=1706598853"], ["Steakhouse"], ["Flame Grilled South American BBQ", "https://cdn.productimages.coles.com.au/productimages/7/7439465.jpg"]],
+};
+const PR_CATS = [["it", "In vendita in Italia", "#e53935"], ["eu", "Resto d'Europa", "#1e88e5"], ["mondo", "Mondo e fuori produzione", "#8e24aa"]];
+const prId = (n) => "pr-" + n.toLowerCase().replace(/ñ/g, "n").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const PR_IMG = new Map(Object.values(PRINGLES).flat().map(([n, u]) => [prId(n), (u || "").replace(/^K/, "https://images.kglobalservices.com/www.pringles.com").replace(/^T/, "https://www.taquitos.net/im/")]));
+const prImg = (i) => httpsUrl(i.img) || PR_IMG.get(i.id) || ""; // foto scelta (i gusti aggiunti a mano) o quella del catalogo
+function prSeed(t) {
+  const has = new Set(t.items.map((i) => i.id));
+  for (const [cat, l] of Object.entries(PRINGLES)) for (const [text] of l) { const id = prId(text); if (!has.has(id) && !t.deleted[id]) t.items.push({ id, text, cat, have: false, u: 0 }); }
+}
 const ciboBlank = () => ({ id: "cibo", type: "cibo", name: "Cibo", items: [], deleted: {}, catsU: 0,
   cats: [{ id: "d-frigo", name: "Frigo", color: "#2196f3" }, { id: "d-freezer", name: "Freezer", color: "#00bcd4" }, { id: "d-dispensa", name: "Dispensa", color: "#ff9800" }] });
 // Parole della lista: categorie per Cose da fare, progetti per Progetti
@@ -82,6 +101,8 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.id === "progetti")) d.trackers.push(projBlank());
   if (!d.trackers.some((t) => t.type === "cibo")) d.trackers.push(ciboBlank()); // 1.7: cibo
   if (!d.trackers.some((t) => t.type === "libri")) d.trackers.push(libriBlank()); // 1.10: libreria
+  if (!d.trackers.some((t) => t.type === "pringles")) d.trackers.push(pringlesBlank()); // 1.11: pringles
+  if (!d.trackers.some((t) => t.type === "partite")) d.trackers.push(partiteBlank()); // 1.12: partite
   if (!d.trackers.some((t) => t.id === "liste")) d.trackers.push(listeBlank()); // 1.7: liste // 1.7: progetti (cose da fare per progetto)
   for (const t of d.trackers) {
     if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
@@ -91,6 +112,8 @@ function normalize(d) {
     }
     if (t.type === "libri") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
+    if (t.type === "pringles") { t.items ??= []; t.deleted ??= {}; prSeed(t); continue; }
+    if (t.type === "partite") { t.items ??= []; t.deleted ??= {}; continue; }
     if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; } // 1.6: categorie (blocco unico come nel conto)
     if (t.type === "week") {
       t.items ??= []; t.days ??= {}; t.weeks ??= {}; t.deleted ??= {};
@@ -323,12 +346,12 @@ const homeOrder = () => { const ids = db.order?.ids || [], at = (t) => (ids.incl
   return [...db.trackers].sort((p, q) => at(p) - at(q)); };
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri })[tr().type] ?? renderTracker)();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
     <main class="wrap"><div class="home" data-sort="home">${homeOrder().filter((t) => t.home !== false).map((t) => `
-      <button class="card" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard })[t.type]?.(t) ?? `
+      <button class="card" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         <span class="card-name">${esc(t.name)}</span>
         <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
@@ -677,10 +700,26 @@ function saveDraft() {
   const old = t.items.find((i) => i.id === d.id);
   if (!old || tierOf(t, old) !== d.tier) d.pos = Math.max(0, ...t.items.filter((i) => tierOf(t, i) === d.tier).map((i) => i.pos)) + 1;
   d.u = Date.now();
+  const moved = orderShift(t, d, old?.order);
   t.items = t.items.filter((i) => i.id !== d.id).concat(structuredClone(d)); // una copia: le modifiche dopo restano nella finestra finché non salvi
   isNew = false;
   persist(); render(); renderEdit();
-  toast("Salvato ✓");
+  toast(moved ? `Salvato ✓ · ${moved} ${moved === 1 ? "serie spostata" : "serie spostate"} di un numero` : "Salvato ✓");
+}
+// Ordine di visione: un numero per serie. Se il numero scelto è già di un'altra serie, quella e le seguenti scalano di uno
+// (togliendo prima il buco lasciato dove la serie era). Gli 0,x restano come sono. Dà quante serie hanno cambiato numero.
+function orderShift(t, d, was) {
+  const n = d.order, others = t.items.filter((i) => i.id !== d.id && i.order != null);
+  if (n == null || n < 1 || n === was || !others.some((i) => i.order === n)) return 0;
+  const now = Date.now(), gap = was >= 1 && !others.some((i) => i.order === was);
+  let k = 0;
+  for (const i of others) {
+    let o = i.order;
+    if (gap && o > was) o--;
+    if (o >= n) o++;
+    if (o !== i.order) { i.order = o; i.u = now; k++; }
+  }
+  return k;
 }
 // Messaggio breve in basso (anche sopra le finestre aperte).
 function toast(text) {
@@ -1014,9 +1053,9 @@ function renderSettings() {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Impostazioni</h2>
     <h3>Aspetto</h3>
     ${lookControls(appLook())}
-    <h3>Tracciamenti in home</h3>
+    <details class="cats-box home-box"${openBox.has("home-sel") ? " open" : ""}><summary data-act="home-box">Sezioni in home (${db.trackers.filter((t) => t.home !== false).length} di ${db.trackers.length})</summary>
     ${db.trackers.map((t) => `<label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
-      <span>${esc(t.name)}</span></label>`).join("")}
+      <span>${esc(t.name)}</span></label>`).join("")}</details>
     <h3>Sincronizzazione con GitHub</h3>
     <p>I dati vanno nel file <b>${FILE}</b> di un tuo repo GitHub <b>privato</b>, così PC e telefono vedono le stesse cose.
       Serve un token "fine-grained" (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens)
@@ -1079,10 +1118,12 @@ function ask(text, { ok = "OK", cancel = "Annulla" } = {}) {
 function goHome() { view = { screen: "home" }; q = ""; applyLook(); render(); scrollTo(0, 0); }
 /* Indietro del telefono, tasto laterale del mouse, Alt+←: prima chiude finestre e menù aperti (restando nella sezione), poi torna alla home.
    (Il tasto Indietro del telefono con una finestra aperta la chiude già da solo: closedby, senza toccare la cronologia.) */
-if (history.state?.ft) history.replaceState(null, ""); // ricaricata dentro una sezione: si riparte dalla home
+// Ricaricata dentro una sezione (aggiornamento, telefono che riapre l'app): si riparte dalla home togliendo i passi rimasti,
+// se no dalla home servivano due Indietro per uscire dall'app.
+if (history.state?.ft) history.go(-(history.state.d || (history.state.ft === "cat" ? 2 : 1)));
 // Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti). navTop = il passo in cima.
 let navTop = null;
-const navPush = (ft) => { history.pushState({ ft }, ""); navTop = ft; };
+const navPush = (ft) => { history.pushState({ ft, d: ft === "cat" ? 2 : 1 }, ""); navTop = ft; };
 const tdCatOpen = () => view.screen === "tracker" && !!tr()?.cats?.length && tdView(tr()) !== null;
 addEventListener("popstate", () => {
   const popped = navTop; navTop = history.state?.ft || null;
@@ -1107,7 +1148,7 @@ const act = {
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
     if (!navTop) navPush("sezione"); // Indietro (telefono, mouse) torna alla home invece di uscire
-    if (!["conto", "todo", "week", "cibo", "libri"].includes(tr()?.type)) fillAltNames(tr());
+    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
@@ -1236,6 +1277,7 @@ const act = {
   heads() { pref.heads = !pref.heads; savePref(); renderTracker(); },
   compact() { pref.compact = !pref.compact; savePref(); renderTracker(); },
   details() { pref.details = !pref.details; savePref(); renderTracker(); },
+  "home-box"(b, e) { e.preventDefault(); const d = b.parentNode; d.open = !d.open; d.open ? openBox.add("home-sel") : openBox.delete("home-sel"); }, // aperto resta aperto ridisegnando
   "home-tog"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id);
     t.home = t.home === false; t.homeU = Date.now(); persist(); renderSettings(); render(); // la home dietro la finestra si aggiorna subito
@@ -1345,7 +1387,7 @@ function renderConto() {
   if (!$("#conto")) {
     app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
         <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span></header>
-      <main class="wrap"><div class="tools">
+      <main class="wrap"><div id="pay-top"></div><div class="tools">
         <input class="search" id="cq" type="search" placeholder="Cerca…" aria-label="Cerca" value="${esc(q)}">
         <button class="tonal" data-act="c-stats">Statistiche</button><button class="tonal" data-act="cats">Categorie</button>
         <button class="tonal" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button>
@@ -1377,6 +1419,14 @@ function renderConto() {
   const whats = [...new Map(t.items.map((i) => [i.what.toLowerCase(), i.what])).values()].slice(-500);
   const n = fltCount(), spentAll = sum(t.items.map((i) => ({ in: -i.amount, out: 0 })[kind(i)] ?? i.amount)), incAll = sum(Object.values(t.months).map((x) => +x.inc || 0));
   const LIMIT = 1000; // shortcut: oltre 1000 voci la lista mostra solo le prime (con i filtri si trovano le altre); se lo storico cresce molto, aggiungere "Mostra altre"
+  $("#pay-top").innerHTML = `
+    <form id="pay-add" class="pay-add">
+      <label class="f what"><span>Cosa</span><input id="pa-what" data-list="whats" autocomplete="off" placeholder="es. spesa"></label>
+      <label class="f"><span>Importo €</span><input id="pa-amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      <label class="f"><span>Data</span><input id="pa-date" type="date" value="${esc(payDate)}"></label>
+      <label class="f cat"><span>Categoria</span><select id="pa-cat">${catOptions(t, payCat)}</select></label>
+      <button class="filled">+ Aggiungi</button>
+      <datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join("")}</datalist></form>`; // per prima cosa nella pagina: aggiungere una spesa
   $("#conto").innerHTML = `<div class="tools"><div class="seg" role="group" aria-label="Vista">
         <button class="${all ? "" : "on"}" aria-pressed="${!all}" data-act="m-go" data-v="${all ? contoStart(t) : k}">Un mese</button>
         <button class="${all ? "on" : ""}" aria-pressed="${all}" data-act="m-go" data-v="all">Tutti i mesi</button></div>
@@ -1405,13 +1455,6 @@ function renderConto() {
       <div class="kpi ${c.saved < 0 ? "neg" : ""}"><b>${euro(c.saved)}</b><span>risparmiato${t.saveGoal ? ` (obiettivo ${euro(t.saveGoal)})` : ""}</span></div>
       ${c.amm ? `<div class="kpi"><b>${euro(c.pot)}</b><span>risparmio potenziale (+${euro(c.amm)} ammortati)</span></div>` : ""}
     </div>`}
-    <form id="pay-add" class="pay-add">
-      <label class="f what"><span>Cosa</span><input id="pa-what" data-list="whats" autocomplete="off" placeholder="es. spesa"></label>
-      <label class="f"><span>Importo €</span><input id="pa-amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
-      <label class="f"><span>Data</span><input id="pa-date" type="date" value="${esc(payDate)}"></label>
-      <label class="f cat"><span>Categoria</span><select id="pa-cat">${catOptions(t, payCat)}</select></label>
-      <button class="filled">+ Aggiungi</button>
-      <datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join("")}</datalist></form>
     <details class="cats-box" ${catsOpen ? "open" : ""}><summary>Categorie (${cats.length})${flt.cats.length ? ` · ${flt.cats.map((id) => esc(catOf(t, id).name)).join(", ")}` : ""}</summary>
     <div class="cats">${cats.map((x) => {
       const v = by[x.id] || 0, goal = all ? 0 : x.goal, on = flt.cats.includes(x.id);
@@ -1819,6 +1862,327 @@ document.addEventListener("touchmove", (e) => { if (cdrag?.on) e.preventDefault(
 document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("[data-sort] > .card[data-drag]")) e.preventDefault(); });
 addEventListener("click", (e) => { if (Date.now() - cdragNoClick < 500 && e.target.closest?.("[data-sort] > .card")) { e.stopPropagation(); e.preventDefault(); } }, true); // lasciata, non si apre
 
+/* ---------- Pringles: i gusti da collezionare (tracker type "pringles", id "pringles") ----------
+   items: {id, text, cat: "it"|"eu"|"mondo", have, u}. Il catalogo PRINGLES lo mette normalize (prSeed) con id fissi "pr-<nome>" e u = 0,
+   uguale su ogni dispositivo; un gusto tolto resta in deleted e non torna. Fonti (20/12/2026): pringles.com (Italia, Regno Unito,
+   Germania, USA) e taquitos.net (gusti recensiti nel mondo, anche fuori produzione). I gusti aggiunti a mano hanno id uid(). */
+let prQ = ""; // ricerca per nome
+const PR_SORT = { alpha: "A → Z", new: "Ultime aggiunte", old: "Prime aggiunte" }, prSort = () => (pref.prSort in PR_SORT ? pref.prSort : "alpha");
+const prGot = (i) => i.got || i.u || 0; // quando l'hai segnata (quelle di prima: l'ultima modifica)
+const prCat = () => (PR_CATS.some(([k]) => k === pref.prCat) ? pref.prCat : null);
+function pringlesCard(t) {
+  const own = t.items.filter((i) => i.have), n = own.length;
+  return `<span class="card-covers">${own.slice(0, 4).map((i) => `<img src="${esc(prImg(i))}" alt="" loading="lazy">`).join("") || tile("#e53935", "🥫", n, "Le hai")}</span>
+    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${n} gusti su ${t.items.length}</span>`;
+}
+// Tessera verticale: foto della confezione (sotto c'è il nome, se la foto non si carica), nome; quelle che mancano in bianco e nero
+const prTile = (i) => `<div class="pr-tile ${i.have ? "" : "miss"}"><button type="button" class="pr-tog" data-act="pr-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.have}"
+    aria-label="${i.have ? "Ce l'ho" : "Mi manca"}: ${esc(i.text)}"><span class="pr-pic"><span class="lb-ph">${esc(i.text)}</span>${prImg(i) ? `<img class="pr-img" src="${esc(prImg(i))}" alt="" loading="lazy">` : ""}</span>
+    <span class="pr-name">${esc(i.text)}</span></button><button type="button" class="pr-ed" data-act="pr-edit" data-id="${esc(i.id)}" aria-label="Modifica ${esc(i.text)}" title="Modifica">✎</button></div>`;
+document.addEventListener("error", (e) => { if (e.target.classList?.contains("pr-img")) e.target.remove(); }, true);
+function renderPringles() {
+  const t = tr();
+  if (!$("#prin")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header>
+    <main class="wrap"><div class="todo-add"><input id="pr-q" class="search" type="search" placeholder="Cerca un gusto…" aria-label="Cerca un gusto" value="${esc(prQ)}" autocomplete="off">
+      <button type="button" class="filled" data-act="pr-new">+ Nuovo gusto</button></div><div id="prin"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const have = t.items.filter((i) => i.have).length, pct = t.items.length ? Math.round((have / t.items.length) * 100) : 0, q = prQ.trim().toLowerCase();
+  const l = t.items.filter((i) => (!q || i.text.toLowerCase().includes(q)) && (!prCat() || i.cat === prCat())).sort((a, b) => a.text.localeCompare(b.text, "it"));
+  const own = l.filter((i) => i.have), miss = l.filter((i) => !i.have);
+  if (prSort() !== "alpha") own.sort((a, b) => (prSort() === "new" ? prGot(b) - prGot(a) : prGot(a) - prGot(b)));
+  const chip = (v, on, n) => `<button type="button" class="fchip ${on ? "on" : ""}" aria-pressed="${on}" data-act="pr-cat" data-v="${v}">${n}</button>`;
+  $("#prin").innerHTML = `<p class="pr-count"><b>${have}</b> su ${t.items.length} gusti · ${pct}%</p><div class="pr-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <div class="fchips pr-chips" role="group" aria-label="Dove">${chip("*", !prCat(), "Ovunque")}${PR_CATS.map(([k, n]) => chip(k, prCat() === k, n)).join("")}</div>
+    <h3 class="td-cat">Le hai <small>(${own.length})</small></h3>
+    <div class="fchips pr-chips" role="group" aria-label="Ordina quelle che hai">${Object.entries(PR_SORT).map(([k, n]) => `<button type="button" class="fchip ${prSort() === k ? "on" : ""}" aria-pressed="${prSort() === k}" data-act="pr-sort" data-v="${k}">${n}</button>`).join("")}</div>
+    ${own.length ? `<div class="pr-grid">${own.map(prTile).join("")}</div>` : `<p class="sub">${q || prCat() ? "Nessuna qui." : "Tocca un gusto qui sotto quando ce l'hai."}</p>`}
+    <h3 class="td-cat">Ti mancano <small>(${miss.length})</small></h3>
+    ${miss.length ? `<div class="pr-grid">${miss.map(prTile).join("")}</div>` : `<p class="sub">${q ? "Nessun gusto con questo nome: aggiungilo con «+ Nuovo gusto»." : "Nessuno 🎉"}</p>`}`;
+}
+app.addEventListener("input", (e) => { if (e.target.id === "pr-q") { prQ = e.target.value; renderPringles(); } });
+// Finestra del gusto: nuovo (id null) o da modificare; la foto è un indirizzo https (per quelli del catalogo, vuoto = foto del catalogo)
+function prDialog(i) {
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${i ? "Gusto" : "Nuovo gusto"}</h2>
+    <label class="f"><span>Nome</span><input id="pre-name" value="${esc(i ? i.text : prQ.trim())}" autocomplete="off"></label>
+    <label class="f"><span>Dove si trova</span><select id="pre-cat">${PR_CATS.map(([k, n]) => `<option value="${k}" ${(i?.cat || prCat() || "it") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <div class="f"><span class="f-row">Foto (indirizzo dell'immagine) <button type="button" class="info-b" data-act="pr-info" aria-expanded="false" aria-label="Spiegazione">ⓘ</button></span>
+      <p class="sub pr-info" hidden>Su internet tieni premuta la foto della confezione → «Copia indirizzo immagine» e incollalo qui. Deve iniziare con https://.${i && PR_IMG.get(i.id) ? " Vuoto = la foto dell'elenco." : ""}</p>
+      <input id="pre-img" inputmode="url" value="${esc(i?.img || "")}" placeholder="https://…" autocomplete="off"></div>
+    ${i ? "" : `<label class="f-check"><input type="checkbox" id="pre-have" checked> Ce l'ho</label>`}
+    <div class="actions">${i ? `<button type="button" class="text danger" data-act="pr-del" data-id="${esc(i.id)}">Elimina</button>` : ""}<span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="pr-save" data-id="${esc(i?.id || "")}">Salva</button></div></form>`;
+  dlg.showModal();
+}
+Object.assign(act, {
+  async "pr-tog"(b) {
+    const i = tr().items.find((x) => x.id === b.dataset.id);
+    if (i.have && !(await ask(`Togliere "${i.text}" dalla tua collezione?`, { ok: "Togli" }))) return;
+    i.have = !i.have; i.u = Date.now(); if (i.have) i.got = i.u;
+    persist(); renderPringles(); toast(i.have ? `✓ ${i.text}: aggiunta alla collezione` : `${i.text}: tolta dalla collezione`);
+  },
+  "pr-sort"(b) { pref.prSort = b.dataset.v; savePref(); renderPringles(); },
+  "pr-cat"(b) { pref.prCat = b.dataset.v === "*" ? null : b.dataset.v; savePref(); renderPringles(); },
+  "pr-new"() { prDialog(null); },
+  "pr-edit"(b) { prDialog(tr().items.find((x) => x.id === b.dataset.id)); },
+  "pr-info"(b) { const p = dlg.querySelector(".pr-info"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", !p.hidden); },
+  "pr-save"(b) {
+    const t = tr(), text = $("#pre-name").value.trim(), img = $("#pre-img").value.trim();
+    if (!text) return ask("Scrivi il nome.", { cancel: null });
+    if (img && !httpsUrl(img)) return ask("L'indirizzo della foto deve iniziare con https:// (o lascialo vuoto).", { cancel: null });
+    const old = b.dataset.id && t.items.find((x) => x.id === b.dataset.id);
+    if (t.items.some((x) => x !== old && x.text.toLowerCase() === text.toLowerCase())) return ask(`"${text}" c'è già nell'elenco.`, { cancel: null });
+    if (old) Object.assign(old, { text, cat: $("#pre-cat").value, img, u: Date.now() });
+    else { const now = Date.now(), have = $("#pre-have").checked; t.items.push({ id: uid(), text, cat: $("#pre-cat").value, img, have, u: now, ...(have ? { got: now } : {}) }); prQ = ""; $("#pr-q").value = ""; }
+    persist(); dlg.close(); renderPringles(); toast(old ? "Salvato ✓" : "Aggiunto ✓");
+  },
+  async "pr-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (!(await ask(`Togliere "${i.text}" dall'elenco dei gusti?`, { ok: "Togli" }))) return;
+    todoDel(t, [i.id]); persist(); dlg.close(); renderPringles();
+  },
+});
+
+/* ---------- Partite: le partite di calcio viste (tracker type "partite", id "partite") ----------
+   Dati da ESPN (site.api.espn.com: pubblico, senza chiave, non ufficiale, può cambiare). Segnando una partita se ne salvano subito risultato,
+   chi è sceso in campo ed eventi (gol, rigori, espulsioni): le statistiche restano anche se ESPN cambia. Niente stadi (chiesto il 20/12/2026).
+   items: {id:"e<id ESPN>", eid, lg (slug ESPN), comp, ss ("25/26" o "2025"), date "AAAA-MM-GG", h/a:{id, n, l (stemma)}, hs, as, so:[h,a]|null (rigori),
+           pl:[[nome, "h"|"a"]], ev:[[g|p|og|r|pm, nome, "h"|"a"]], ok (dettagli presi), u}. Rimossa = deleted (ri-segnandola torna, u più nuovo). */
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+const PA_COMPS = [["ita.1", "Serie A"], ["eng.1", "Premier League"], ["esp.1", "LaLiga"], ["ger.1", "Bundesliga"], ["fra.1", "Ligue 1"], ["ned.1", "Eredivisie"],
+  ["por.1", "Liga Portugal"], ["ita.coppa_italia", "Coppa Italia"], ["ita.super_cup", "Supercoppa Italiana"], ["eng.fa", "FA Cup"], ["eng.league_cup", "Carabao Cup"],
+  ["esp.copa_del_rey", "Copa del Rey"], ["ger.dfb_pokal", "DFB-Pokal"], ["fra.coupe_de_france", "Coupe de France"], ["uefa.champions", "Champions League"],
+  ["uefa.europa", "Europa League"], ["uefa.europa.conf", "Conference League"], ["uefa.champions_qual", "Qual. Champions League"], ["uefa.europa_qual", "Qual. Europa League"],
+  ["uefa.europa.conf_qual", "Qual. Conference League"], ["uefa.super_cup", "Supercoppa UEFA"], ["uefa.nations", "Nations League"], ["uefa.euro", "Europei"],
+  ["uefa.euroq", "Qual. Europei"], ["fifa.world", "Mondiali"], ["fifa.worldq.uefa", "Qual. Mondiali (Europa)"], ["fifa.cwc", "Mondiale per club"],
+  ["fifa.intercontinental_cup", "Coppa Intercontinentale"], ["fifa.friendly", "Amichevoli nazionali"], ["club.friendly", "Amichevoli club"]];
+// Nazionali in italiano (ESPN le scrive in inglese); le squadre di club restano come le scrive ESPN
+const PA_IT = { Italy: "Italia", Germany: "Germania", France: "Francia", Spain: "Spagna", England: "Inghilterra", Portugal: "Portogallo", Netherlands: "Paesi Bassi",
+  Belgium: "Belgio", Switzerland: "Svizzera", Croatia: "Croazia", Poland: "Polonia", Hungary: "Ungheria", Denmark: "Danimarca", Sweden: "Svezia", Norway: "Norvegia",
+  Greece: "Grecia", "Türkiye": "Turchia", Turkey: "Turchia", Scotland: "Scozia", Wales: "Galles", "Republic of Ireland": "Irlanda", "Northern Ireland": "Irlanda del Nord",
+  Israel: "Israele", Moldova: "Moldavia", "North Macedonia": "Macedonia del Nord", "Bosnia-Herzegovina": "Bosnia ed Erzegovina", Slovakia: "Slovacchia", Czechia: "Repubblica Ceca",
+  Romania: "Romania", Ukraine: "Ucraina", Serbia: "Serbia", Slovenia: "Slovenia", Albania: "Albania", Austria: "Austria", Estonia: "Estonia", Iceland: "Islanda", Finland: "Finlandia",
+  Brazil: "Brasile", Argentina: "Argentina", "United States": "Stati Uniti", Mexico: "Messico", Japan: "Giappone", Morocco: "Marocco", Cyprus: "Cipro", Malta: "Malta",
+  Lithuania: "Lituania", Latvia: "Lettonia", Georgia: "Georgia", Armenia: "Armenia", Kosovo: "Kosovo", Montenegro: "Montenegro", Luxembourg: "Lussemburgo", "Faroe Islands": "Isole Fær Øer" };
+const paN = (n) => PA_IT[n] || n;
+const paComp = (lg, en) => PA_COMPS.find(([k]) => k === lg)?.[1] || en || lg;
+const paLg = () => (PA_COMPS.some(([k]) => k === pref.paLg) ? pref.paLg : "ita.1");
+const paSs = (s) => { const m = /(\d{4})-(\d{2})\b/.exec(s || ""); return m ? `${m[1].slice(2)}/${m[2]}` : /\d{4}/.exec(s || "")?.[0] || ""; }; // "2024-25 …" → "24/25"
+const paYear = (y) => `${String(y).slice(2)}/${String(y + 1).slice(2)}`; // stagione che inizia nell'anno y
+const paCache = new Map();
+async function paGet(url) { // risposte di ESPN tenute finché la pagina è aperta
+  if (!paCache.has(url)) paCache.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { paCache.delete(url); throw e; }));
+  return paCache.get(url);
+}
+// Stato da ESPN: done = finita (solo allora i dettagli contano: ok), st = "pre" da giocare | "in" in corso | "post"
+const paSt = (ty) => ({ done: !!ty?.completed, st: ty?.state || "" });
+const paPlayed = (i) => i.done !== false; // le partite di prima non hanno done: sono tutte finite
+// Partita da un evento di ESPN (elenco del giorno o calendario della squadra): solo risultato e squadre
+function paBase(e, lg) {
+  const c = e.competitions?.[0] || {}, side = (k) => c.competitors?.find((x) => x.homeAway === k) || {};
+  const tm = (x) => ({ id: String(x.team?.id || ""), n: x.team?.displayName || "?", l: x.team?.logo || x.team?.logos?.[0]?.href || "" });
+  const sc = (x) => { const v = typeof x.score === "object" ? x.score?.displayValue ?? x.score?.value : x.score; return v === undefined || v === null || v === "" ? null : Number(v); };
+  const H = side("home"), A = side("away"), so = H.shootoutScore != null && A.shootoutScore != null ? [Number(H.shootoutScore), Number(A.shootoutScore)] : null;
+  lg = e.league?.slug || lg;
+  return { id: "e" + e.id, eid: String(e.id), lg, comp: paComp(lg, e.league?.name), ss: paSs(e.season?.slug || e.season?.displayName || e.seasonType?.name) || String(e.season?.year || ""),
+    date: (e.date || "").slice(0, 10), h: tm(H), a: tm(A), hs: sc(H), as: sc(A), so, pl: [], ev: [], ok: false,
+    ...paSt((c.status || e.status)?.type) };
+}
+// Dettagli dal riassunto di ESPN: chi ha giocato (titolari + entrati) ed eventi; i rigori della lotteria finale non contano
+function paDetail(it, d) {
+  const side = (id) => (String(id) === it.h.id ? "h" : "a");
+  it.pl = (d.rosters || []).flatMap((r) => (r.roster || []).filter((p) => p.starter || p.subbedIn).map((p) => [p.athlete?.displayName || "?", side(r.team?.id)]));
+  it.ev = [];
+  for (const k of d.keyEvents || []) {
+    const t = k.type?.text || "", who = k.participants?.[0]?.athlete?.displayName;
+    if (!who || k.shootout || (k.period?.number || 0) >= 5) continue;
+    const ty = t === "Own Goal" ? "og" : t.startsWith("Penalty - Scored") ? "p" : t.startsWith("Penalty") ? "pm" : t.startsWith("Goal") ? "g" : /Red Card|Second Yellow/i.test(t) ? "r" : "";
+    if (ty) it.ev.push([ty, who, side(k.team?.id)]);
+  }
+  const cs = d.header?.competitions?.[0]?.competitors || [], H = cs.find((x) => x.homeAway === "home"), A = cs.find((x) => x.homeAway === "away");
+  if (H?.score != null && A?.score != null) { it.hs = Number(H.score); it.as = Number(A.score); }
+  if (H?.shootoutScore != null && A?.shootoutScore != null) it.so = [Number(H.shootoutScore), Number(A.shootoutScore)];
+  if (!it.ss) it.ss = paSs(d.header?.season?.name);
+  const ty = d.header?.competitions?.[0]?.status?.type;
+  if (ty) Object.assign(it, paSt(ty));
+  it.ok = paPlayed(it); // non finita: si riprende alla prossima apertura, finché non c'è il risultato
+  return it;
+}
+let paFilling = false;
+const paTried = new Set(); // non finite già chieste in questa sessione (se no si richiederebbero a ogni ridisegno)
+const paTodo = (t) => t.items.filter((i) => !i.ok && i.date <= ymd() && !paTried.has(i.id)); // quelle future si aspettano
+async function paFill() { // partite senza dettagli (ESPN non rispondeva, o inserite da fuori): una alla volta
+  const t = db.trackers.find((x) => x.type === "partite");
+  if (paFilling || !t) return;
+  paFilling = true;
+  try {
+    for (const it of paTodo(t)) {
+      try { paTried.add(it.id); paDetail(it, await paGet(`${ESPN}/${it.lg || "all"}/summary?event=${it.eid}`)); it.u = Date.now(); persist(); } catch { break; } // senza rete: si riprova la prossima volta
+      if (tr()?.type === "partite") renderPartite();
+    }
+  } finally { paFilling = false; }
+}
+const paScore = (i) => (!paPlayed(i) ? `<small>${i.st === "in" ? "in corso" : "da giocare"}</small>` : i.hs == null ? "–" : `${i.hs}:${i.as}${i.so ? ` <small>(${i.so[0]}:${i.so[1]} rig.)</small>` : ""}`);
+const paLogo = (x) => (httpsUrl(x.l) ? `<img class="pa-logo" src="${esc(x.l)}" alt="" loading="lazy">` : `<span class="pa-logo"></span>`);
+const paTeams = (i) => `<span class="pa-h">${esc(paN(i.h.n))} ${paLogo(i.h)}</span><b class="pa-sc">${paScore(i)}</b><span class="pa-a">${paLogo(i.a)} ${esc(paN(i.a.n))}</span>`;
+const paMeta = (i) => `${showDate(i.date)} · ${esc(i.comp)}${i.ss ? ` · ${esc(i.ss)}` : ""}`;
+// Statistiche (come «I miei dati» di Transfermarkt, senza stadi né allenatori)
+function paStats(items) {
+  items = items.filter(paPlayed);
+  const count = (pairs) => { const m = new Map(); for (const [k, v = 1] of pairs) m.set(k, (m.get(k) || 0) + v); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "it")); };
+  const teams = new Map();
+  for (const i of items) for (const [x, my, ot] of [[i.h, i.hs, i.as], [i.a, i.as, i.hs]]) {
+    const o = teams.get(x.id || x.n) || { n: paN(x.n), l: x.l, p: 0, w: 0 }; o.p++;
+    if (my != null && (my > ot || (my === ot && i.so && (x === i.h ? i.so[0] > i.so[1] : i.so[1] > i.so[0])))) o.w++;
+    teams.set(x.id || x.n, o);
+  }
+  const ev = items.flatMap((i) => i.ev || []), goals = ev.filter(([ty]) => ty === "g" || ty === "p");
+  return {
+    tot: { partite: items.length, squadre: teams.size, comp: new Set(items.map((i) => i.comp)).size, giocatori: new Set(items.flatMap((i) => (i.pl || []).map(([n]) => n))).size,
+      gol: items.reduce((s, i) => s + (i.hs || 0) + (i.as || 0), 0), marcatori: new Set(goals.map(([, n]) => n)).size,
+      espulsioni: ev.filter(([ty]) => ty === "r").length, rigori: ev.filter(([ty]) => ty === "p" || ty === "pm").length },
+    teams: [...teams.values()].sort((a, b) => b.p - a.p || a.n.localeCompare(b.n, "it")),
+    bomber: count(goals.map(([, n]) => [n])), comps: count(items.map((i) => [i.comp])), pres: count(items.flatMap((i) => (i.pl || []).map(([n]) => [n]))),
+  };
+}
+function partiteCard(t) {
+  const last = t.items.filter(paPlayed).sort((a, b) => (b.date > a.date ? 1 : -1))[0];
+  return `<span class="card-covers">${tile("#2e7d32", "⚽", t.items.length, "Partite viste")}</span>
+    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} partite${last ? ` · ultima: ${esc(paN(last.h.n))} ${last.hs ?? ""}:${last.as ?? ""} ${esc(paN(last.a.n))}` : ""}</span>`;
+}
+let paQ = "", paRes = null; // paRes = {key, list:[partite], cal:[date], err, busy}
+const paMore = {}, paTeamList = {}; // «Mostra tutti» delle statistiche; squadre per "competizione|stagione"
+const paTab = () => (["mie", "cerca", "stat"].includes(pref.paTab) ? pref.paTab : "mie");
+const paMode = () => (pref.paMode === "squadra" ? "squadra" : "giorno");
+const paDay = () => (/^\d{4}-\d{2}-\d{2}$/.test(pref.paDate || "") ? pref.paDate : new Date(Date.now() - 864e5).toISOString().slice(0, 10)); // di base: ieri
+const paSeason = () => { const n = new Date(), y = n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1; return Number(pref.paSeason) >= 2003 && Number(pref.paSeason) <= y ? Number(pref.paSeason) : y; };
+const paKey = () => (paMode() === "giorno" ? `g|${paLg()}|${paDay()}` : `s|${pref.paTeam || ""}|${paSeason()}`);
+async function paLoad() { // cerca le partite (del giorno o della squadra) e poi ridisegna
+  const lg = paLg(), key = paKey();
+  if (paRes?.key === key) return;
+  paRes = { key, list: [], cal: [], busy: true };
+  try {
+    if (paMode() === "giorno") {
+      const d = await paGet(`${ESPN}/${lg}/scoreboard?dates=${paDay().replaceAll("-", "")}`);
+      if (paRes.key !== key) return;
+      paRes = { key, list: (d.events || []).map((e) => paBase(e, lg)), cal: (d.leagues?.[0]?.calendar || []).map((x) => (typeof x === "string" ? x : x.startDate || "").slice(0, 10)).filter(Boolean) };
+    } else {
+      const d = await paGet(`${ESPN}/all/teams/${encodeURIComponent(pref.paTeam)}/schedule?season=${paSeason()}`);
+      if (paRes.key !== key) return;
+      paRes = { key, list: (d.events || []).map((e) => paBase(e, "all")).sort((a, b) => (a.date < b.date ? 1 : -1)), cal: [] };
+    }
+  } catch { if (paRes.key === key) paRes = { key, list: [], cal: [], err: true }; }
+  if (tr()?.type === "partite") renderPartite();
+}
+async function paLoadTeams() { // squadre della competizione nella stagione scelta (per «Per squadra»)
+  const k = `${paLg()}|${paSeason()}`;
+  if (k in paTeamList) return;
+  paTeamList[k] = undefined;
+  try {
+    const d = await paGet(`${ESPN}/${paLg()}/teams?season=${paSeason()}`);
+    paTeamList[k] = (d.sports?.[0]?.leagues?.[0]?.teams || []).map((x) => ({ id: String(x.team.id), n: x.team.displayName })).sort((a, b) => a.n.localeCompare(b.n, "it"));
+  } catch { paTeamList[k] = null; }
+  if (tr()?.type === "partite") renderPartite();
+}
+function renderPartite() {
+  const t = tr(), tab = paTab();
+  if (!$("#pain")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header><main class="wrap"><div id="pain"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="pa-tab" data-v="${k}">${l}</button>`;
+  const seen = new Set(t.items.map((i) => i.id)), todo = paTodo(t).length, wait = t.items.filter((i) => !paPlayed(i)).length;
+  let body = "";
+  if (tab === "mie") {
+    const q = paQ.trim().toLowerCase(), l = t.items.filter((i) => !q || [paN(i.h.n), paN(i.a.n), i.h.n, i.a.n, i.comp, i.ss].some((s) => (s || "").toLowerCase().includes(q))).sort((a, b) => (a.date < b.date ? 1 : -1));
+    body = `<div class="todo-add"><input id="pa-q" class="search" type="search" placeholder="Cerca squadra o competizione…" aria-label="Cerca tra le tue partite" value="${esc(paQ)}" autocomplete="off"></div>
+      ${todo ? `<p class="sub">Prendo da ESPN i dettagli di ${todo} partite…</p>` : ""}
+      <ol class="pa-list">${l.map((i) => `<li class="pa-row"><button type="button" class="pa-m" data-act="pa-info" data-id="${esc(i.id)}"><small class="pa-meta">${paMeta(i)}</small><span class="pa-teams">${paTeams(i)}</span></button>
+        <button type="button" class="x" data-act="pa-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.h.n)}–${esc(i.a.n)}" title="Togli dalle partite viste">×</button></li>`).join("")
+        || `<li class="sub">${q ? "Nessuna partita trovata." : "Nessuna partita: cercale in «🔍 Cerca» e tocca «L'ho vista»."}</li>`}</ol>`;
+  } else if (tab === "cerca") {
+    const mode = paMode(), modeBtn = (k, l) => `<button type="button" class="fchip ${mode === k ? "on" : ""}" aria-pressed="${mode === k}" data-act="pa-mode" data-v="${k}">${l}</button>`;
+    const y0 = new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1, years = Array.from({ length: y0 - 2003 + 1 }, (_, k) => y0 - k);
+    const tk = `${paLg()}|${paSeason()}`, tl = paTeamList[tk];
+    if (mode === "squadra" && !(tk in paTeamList)) paLoadTeams();
+    body = `<div class="fchips pr-chips" role="group" aria-label="Come cercare">${modeBtn("giorno", "📅 Per giorno")}${modeBtn("squadra", "👕 Per squadra")}</div>
+      <div class="pa-form"><label class="f"><span>Competizione</span><select id="pa-lg">${PA_COMPS.map(([k, n]) => `<option value="${k}" ${paLg() === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      ${mode === "giorno" ? `<div class="f"><span>Giorno</span><div class="pa-day"><button type="button" class="tonal" data-act="pa-day" data-v="-1" aria-label="Giorno di partite prima">‹</button>
+          <input type="date" id="pa-date" value="${paDay()}"><button type="button" class="tonal" data-act="pa-day" data-v="1" aria-label="Giorno di partite dopo">›</button></div></div>`
+        : `<label class="f"><span>Stagione</span><select id="pa-ss">${years.map((y) => `<option value="${y}" ${paSeason() === y ? "selected" : ""}>${paYear(y)}</option>`).join("")}</select></label>
+        <label class="f"><span>Squadra${tl === null ? ` <button type="button" class="text" data-act="pa-retry">Riprova</button>` : ""}</span><select id="pa-team"><option value="">${tl === undefined ? "Carico le squadre…" : tl === null ? "ESPN non risponde" : "Scegli la squadra"}</option>${(tl || []).map((x) => `<option value="${esc(x.id)}" ${pref.paTeam === x.id ? "selected" : ""}>${esc(x.n)}</option>`).join("")}</select></label>`}</div>`;
+    const need = mode === "giorno" || pref.paTeam;
+    if (need) paLoad();
+    const r = paRes?.key === paKey() ? paRes : null;
+    body += !need ? `<p class="sub">Scegli la squadra: vedrai tutte le sue partite della stagione (campionato, coppe, Europa).</p>`
+      : !r || r.busy ? `<p class="sub">Cerco le partite…</p>` : r.err ? `<p class="sub">ESPN non risponde: controlla la connessione. <button type="button" class="text" data-act="pa-retry">Riprova</button></p>`
+      : `${r.list.length ? `<p class="sub">Tocca ＋ sulle partite che hai visto (anche in corso o da giocare: le statistiche le contano quando finiscono).</p>` : ""}<ol class="pa-list">${r.list.map((i) => { const on = seen.has(i.id); return `<li class="pa-row ${on ? "seen" : ""}"><div class="pa-m"><small class="pa-meta">${paMeta(i)}</small><span class="pa-teams">${paTeams(i)}</span></div>
+          ${`<button type="button" class="${on ? "filled" : "tonal"} pa-tog" data-act="pa-tog" data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${on ? "Vista" : "L'ho vista"}: ${esc(i.h.n)}–${esc(i.a.n)}" title="${on ? "Vista (tocca per toglierla)" : "L'ho vista"}">${on ? "✓" : "＋"}</button>`}</li>`; }).join("")
+        || `<li class="sub">Nessuna partita${mode === "giorno" ? " in questo giorno: usa ‹ › per il giorno di partite prima o dopo." : "."}</li>`}</ol>`;
+  } else {
+    const s = paStats(t.items), more = (k, l, n = 10) => (l.length > n ? `<button type="button" class="text" data-act="pa-more" data-v="${k}">${paMore[k] ? "Mostra meno" : `Mostra tutti (${l.length})`}</button>` : "");
+    const cut = (k, l, n = 10) => (paMore[k] ? l : l.slice(0, n));
+    const tab2 = (title, k, head, rows, l) => `<section class="pa-stat"><h3>${title}</h3><table class="pa-tab"><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td class="sub" colspan="3">Ancora niente.</td></tr>`}</tbody></table>${more(k, l)}</section>`;
+    const T = s.tot, num = (l, n) => `<tr><th>${l}</th><td>${n.toLocaleString("it-IT")}</td></tr>`;
+    body = `${todo ? `<p class="sub">Prendo da ESPN i dettagli di ${todo} partite: giocatori, gol e rigori si completano tra poco.</p>` : ""}
+      ${wait ? `<p class="sub">${wait === 1 ? "1 partita in corso o da giocare non conta" : `${wait} partite in corso o da giocare non contano`} finché non finisce.</p>` : ""}
+      <div class="pa-stats"><section class="pa-stat"><h3>I miei dati</h3><table class="pa-tab pa-tot"><tbody>${num("⚽ Partite viste", T.partite)}${num("👕 Squadre viste", T.squadre)}${num("🏆 Competizioni", T.comp)}
+        ${num("🧍 Giocatori", T.giocatori)}${num("🥅 Gol", T.gol)}${num("🎯 Marcatori", T.marcatori)}${num("🟥 Espulsioni", T.espulsioni)}${num("⚪ Rigori", T.rigori)}</tbody></table></section>
+      ${tab2("Le squadre più viste", "teams", `<th>Squadra</th><th>Vittorie</th><th>Partite</th>`, cut("teams", s.teams).map((x) => `<tr><td>${paLogo(x)} ${esc(x.n)}</td><td>${(Math.round((x.w / x.p) * 1000) / 10).toLocaleString("it-IT")} %</td><td>${x.p}</td></tr>`).join(""), s.teams)}
+      ${tab2("I miei bomber", "bomber", `<th>Giocatore</th><th colspan="2">Gol</th>`, cut("bomber", s.bomber).map(([n, v]) => `<tr><td>${esc(n)}</td><td colspan="2">${v}</td></tr>`).join(""), s.bomber)}
+      ${tab2("Competizioni più viste", "comps", `<th>Competizione</th><th colspan="2">Partite</th>`, cut("comps", s.comps).map(([n, v]) => `<tr><td>${esc(n)}</td><td colspan="2">${v}</td></tr>`).join(""), s.comps)}
+      ${tab2("I giocatori più visti", "pres", `<th>Giocatore</th><th colspan="2">Presenze</th>`, cut("pres", s.pres).map(([n, v]) => `<tr><td>${esc(n)}</td><td colspan="2">${v}</td></tr>`).join(""), s.pres)}</div>`;
+  }
+  $("#pain").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("mie", `⚽ Le mie (${t.items.length})`)}${tabBtn("cerca", "🔍 Cerca")}${tabBtn("stat", "📊 Statistiche")}</div>${body}`;
+  if (todo && !paFilling) paFill();
+}
+app.addEventListener("input", (e) => { if (e.target.id === "pa-q") { paQ = e.target.value; renderPartite(); const q = $("#pa-q"); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length); } });
+app.addEventListener("change", (e) => {
+  const id = e.target.id;
+  if (id === "pa-lg") { pref.paLg = e.target.value; pref.paTeam = ""; }
+  else if (id === "pa-date") { if (!/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return; pref.paDate = e.target.value; }
+  else if (id === "pa-ss") { pref.paSeason = Number(e.target.value); }
+  else if (id === "pa-team") pref.paTeam = e.target.value;
+  else return;
+  savePref(); renderPartite();
+});
+function paInfo(i) { // finestra della partita: risultato, gol, rigori sbagliati, espulsioni
+  const L = { g: "⚽", p: "⚽ (rig.)", og: "⚽ (autogol)", pm: "❌ rigore sbagliato", r: "🟥" };
+  const ev = (s) => (i.ev || []).filter((x) => x[2] === s).map(([ty, n]) => `<li>${L[ty]} ${esc(n)}</li>`).join("") || `<li class="sub">—</li>`;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${esc(paN(i.h.n))} – ${esc(paN(i.a.n))}</h2><p class="sub">${paMeta(i)}</p>
+    <p class="pa-teams pa-big">${paTeams(i)}</p>
+    ${i.ok ? `<div class="pa-ev"><ul>${ev("h")}</ul><ul>${ev("a")}</ul></div><p class="sub">${(i.pl || []).length} giocatori in campo.</p>` : `<p class="sub">${paPlayed(i) ? "Dettagli non ancora presi da ESPN." : "Non ancora finita: gol, giocatori e statistiche arrivano da ESPN quando finisce (all'apertura delle Partite)."}</p>`}
+    <div class="actions"><button type="button" class="text danger" data-act="pa-del" data-id="${esc(i.id)}">Togli</button><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+  dlg.showModal();
+}
+Object.assign(act, {
+  "pa-tab"(b) { pref.paTab = b.dataset.v; savePref(); renderPartite(); },
+  "pa-mode"(b) { pref.paMode = b.dataset.v; savePref(); renderPartite(); },
+  "pa-retry"() { delete paTeamList[`${paLg()}|${paSeason()}`]; paRes = null; renderPartite(); },
+  "pa-more"(b) { paMore[b.dataset.v] = !paMore[b.dataset.v]; renderPartite(); },
+  "pa-info"(b) { const i = tr().items.find((x) => x.id === b.dataset.id); if (i) paInfo(i); },
+  "pa-day"(b) { // giorno di partite prima/dopo (calendario della competizione), se no un giorno
+    const dir = Number(b.dataset.v), d = paDay(), cal = (paRes?.key === paKey() && paRes.cal) || [];
+    const next = dir > 0 ? cal.find((x) => x > d) : [...cal].reverse().find((x) => x < d);
+    pref.paDate = next || new Date(Date.parse(d) + dir * 864e5).toISOString().slice(0, 10); savePref(); renderPartite();
+  },
+  async "pa-tog"(b) {
+    const t = tr(), id = b.dataset.id;
+    if (t.items.some((x) => x.id === id)) return act["pa-del"](b);
+    const base = paRes?.list.find((x) => x.id === id);
+    if (!base) return;
+    const it = { ...base, h: { ...base.h }, a: { ...base.a }, u: Date.now() };
+    t.items.push(it); persist(); renderPartite(); toast(`✓ ${paN(it.h.n)}–${paN(it.a.n)}: aggiunta alle partite viste`);
+    paFill();
+  },
+  async "pa-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (!i || !(await ask(`Togliere ${paN(i.h.n)}–${paN(i.a.n)} (${showDate(i.date)}) dalle partite viste?`, { ok: "Togli" }))) return;
+    todoDel(t, [i.id]); persist(); if (dlg.open) dlg.close(); renderPartite(); toast(`${paN(i.h.n)}–${paN(i.a.n)}: tolta dalle partite viste`);
+  },
+});
+
 /* ---------- Cibo: Spesa, Dispensa e Menù della dieta (tracker type "cibo", id "cibo") ----------
    items: {id, kind:"spesa", name, u} | {id, kind:"disp", name, cat, st:"ok"|"low"|"out", u}
           | {id:"m-<giorno 0-6>-<pasto>", kind:"pasto", day, meal, note, ing:[nomi], u}
@@ -2105,14 +2469,23 @@ let lbQ = "", bdraft = null;
 const isbnOf = (i) => String(i.isbn || i.isbn10 || "").replace(/[^0-9X]/gi, "");
 // Copertina: quella scelta, se no da Open Library per ISBN; se manca prova Google Libri, poi resta il riquadro col titolo
 const coverHtml = (i, cls = "") => { const src = httpsUrl(i.cover) || (isbnOf(i) ? `https://covers.openlibrary.org/b/isbn/${isbnOf(i)}-M.jpg?default=false` : "");
-  return `<span class="lb-c ${cls}"><span class="lb-ph">${esc(i.title || "?")}</span>${src ? `<img class="lb-cov" src="${esc(src)}" alt="" loading="lazy" data-isbn="${esc(isbnOf(i))}">` : ""}</span>`; };
+  return `<span class="lb-c ${cls}" data-k="${esc(i.id)}"><span class="lb-ph">${esc(i.title || "?")}</span>${src ? `<img class="lb-cov" src="${esc(src)}" alt="" loading="lazy" data-isbn="${esc(isbnOf(i))}">` : ""}</span>`; };
 document.addEventListener("error", (e) => {
   const im = e.target;
   if (!im.classList?.contains("lb-cov")) return;
-  if (im.dataset.isbn && !im.dataset.g) { im.dataset.g = 1; im.src = `https://books.google.com/books/content?vid=ISBN${im.dataset.isbn}&printsec=frontcover&img=1&zoom=1`; } else im.remove();
+  if (im.dataset.isbn && !im.dataset.g) { im.dataset.g = 1; im.src = `https://books.google.com/books/content?vid=ISBN${im.dataset.isbn}&printsec=frontcover&img=1&zoom=1`; } else covGone(im);
 }, true);
+// Libri senza copertina trovata (per dispositivo): nelle schede delle collezioni vanno dopo quelli con l'immagine
+const KNOCOV = "fulltrak-senzacopertina", noCov = new Set(JSON.parse(localStorage.getItem(KNOCOV) || "[]"));
+const hasCov = (i) => !!(httpsUrl(i.cover) || isbnOf(i)) && !noCov.has(i.id);
+function covGone(im) {
+  const c = im.closest(".lb-c"); im.remove();
+  if (!c?.dataset.k || noCov.has(c.dataset.k)) return;
+  noCov.add(c.dataset.k); localStorage.setItem(KNOCOV, JSON.stringify([...noCov]));
+  if (c.parentNode?.classList.contains("lb-peek")) c.parentNode.append(c); // al suo posto entra il prossimo con l'immagine (se ce n'è)
+}
 // Google Libri senza copertina dà l'immagine "image not available" (sempre 128×170): si tiene il riquadro col titolo
-document.addEventListener("load", (e) => { const im = e.target; if (im.classList?.contains("lb-cov") && im.dataset.g && (im.naturalWidth < 60 || (im.naturalWidth === 128 && im.naturalHeight === 170))) im.remove(); }, true);
+document.addEventListener("load", (e) => { const im = e.target; if (im.classList?.contains("lb-cov") && im.dataset.g && (im.naturalWidth < 60 || (im.naturalWidth === 128 && im.naturalHeight === 170))) covGone(im); }, true);
 // Collegamento a una serie di Anime & Manga: book.serie = id della serie (in un tracker "animanga")
 // Tipi con «📚 Libri» (di base Manga, Manhwa, Manhua): un libro collegato a una serie di quei tipi diventa letto (con solo l'anime no)
 const libT = (t) => (t.types.some((x) => "lib" in x) ? t.types.filter((x) => x.lib).map((x) => x.id) : ["M", "W", "H"]);
@@ -2154,11 +2527,12 @@ function lbLinkedHtml(d, box) {
     ${box("lbs", `🔎 Cerca nella Libreria e collega${lbFound(d).length ? ` (${lbFound(d).length} trovati col nome)` : ""}`, `<input class="search" id="lb-q2" value="${esc(lbQ2)}" placeholder="Titolo, autore o ISBN…" aria-label="Cerca nella Libreria" autocomplete="off">
       <div class="lb-res">${lbResHtml(d)}</div>`)}`);
 }
+const lbSt = () => (pref.lbSt in LST ? pref.lbSt : null); // filtro per stato (null = tutti)
 const lbSort = () => (LSORT[pref.lbSort] ? pref.lbSort : "az");
 const lbFind = (i, words) => { const s = `${i.title} ${i.authors} ${i.isbn} ${i.isbn10} ${i.pub} ${(i.tags || []).join(" ")}`.toLowerCase(); return words.every((w) => s.includes(w)); };
 function lbList(t, vc) {
   const words = lbQ.toLowerCase().split(/\s+/).filter(Boolean), at = (i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "");
-  const l = t.items.filter((i) => (vc === null || at(i) === vc) && lbFind(i, words) && !(pref.lbNoLink && i.serie)), by = lbSort(), ttl = (a, b) => a.title.localeCompare(b.title, "it", { numeric: true });
+  const l = t.items.filter((i) => (vc === null || at(i) === vc) && lbFind(i, words) && !(pref.lbNoLink && i.serie) && (lbSt() === null || (i.st || "") === lbSt())), by = lbSort(), ttl = (a, b) => a.title.localeCompare(b.title, "it", { numeric: true });
   return l.sort(by === "au" ? (a, b) => (a.authors || "~").localeCompare(b.authors || "~", "it") || ttl(a, b) : by === "new" ? (a, b) => (b.added || "").localeCompare(a.added || "") || ttl(a, b)
     : by === "year" ? (a, b) => (b.date || "").localeCompare(a.date || "") || ttl(a, b) : ttl);
 }
@@ -2185,15 +2559,17 @@ function renderLibri() {
     <div class="fchips" role="group" aria-label="Collezione">${vbtn(null, "Tutte")}${t.cats.map((x) => vbtn(x.id, x.name, x.color)).join("")}${vc === "" || nIn("") ? vbtn("", "Senza collezione", "") : ""}</div>
     <button type="button" class="hs-btn hs-r" data-act="hs" data-d="1" aria-label="Altre collezioni">›</button></div>`) : "";
   const noLink = `<button type="button" class="fchip ${pref.lbNoLink ? "on" : ""}" aria-pressed="${!!pref.lbNoLink}" data-act="lb-nolink">Non collegati</button>`;
-  const sorts = `<div class="fchips lb-sorts" role="group" aria-label="Ordina e filtra">${noLink}<span class="lb-sep" aria-hidden="true"></span>${Object.entries(LSORT).map(([k, l]) => `<button type="button" class="fchip ${lbSort() === k ? "on" : ""}" aria-pressed="${lbSort() === k}" data-act="lb-sort" data-v="${k}">${l}</button>`).join("")}</div>`;
+  const stBtn = (k, l) => `<button type="button" class="fchip ${lbSt() === k ? "on" : ""}" aria-pressed="${lbSt() === k}" data-act="lb-stf" data-v="${k ?? "*"}">${l}</button>`;
+  const filt = `${noLink}<span class="lb-sep" aria-hidden="true"></span>${stBtn(null, "Tutti gli stati")}${Object.entries(LST).map(([k, l]) => stBtn(k, l)).join("")}`;
+  const sorts = `<div class="fchips lb-sorts" role="group" aria-label="Filtra">${filt}</div><div class="fchips lb-sorts lb-sorts2" role="group" aria-label="Ordina">${Object.entries(LSORT).map(([k, l]) => `<button type="button" class="fchip ${lbSort() === k ? "on" : ""}" aria-pressed="${lbSort() === k}" data-act="lb-sort" data-v="${k}">${l}</button>`).join("")}</div>`;
   const book = (i) => `<button type="button" class="lb-book" data-act="lb-edit" data-id="${esc(i.id)}">${i.serie ? `<span class="lb-linkb" title="Collegato a ${esc(serieOf(i)?.title || "una serie")} in Anime &amp; Manga">🔗</span>` : ""}${coverHtml(i)}<span class="lb-t">${esc(i.title)}</span>${
     i.authors ? `<small>${esc(i.authors)}</small>` : ""}${i.st ? `<span class="lb-st lb-${i.st}">${LST[i.st]}</span>` : ""}</button>`;
   let body;
   if (!t.items.length) body = `<p class="sub lb-empty">La libreria è vuota. Su <b>libib.com</b>: Impostazioni → Esporta, scarica i file .csv delle tue collezioni e caricali qui con «📥 Importa da Libib». Oppure aggiungi un libro con «+ Aggiungi».</p>`;
-  else if (vc === null && !lbQ.trim() && t.cats.length && !pref.lbNoLink) { // come la home di Libib: una scheda per collezione con le copertine degli ultimi aggiunti
+  else if (vc === null && !lbQ.trim() && t.cats.length && !pref.lbNoLink && lbSt() === null) { // come la home di Libib: una scheda per collezione con le copertine degli ultimi aggiunti
     const groups = [...t.cats, { id: "", name: "Senza collezione", color: "" }].map((x) => [x, lbList(t, x.id)]).filter(([x, l]) => l.length || x.id);
-    body = `<div class="fchips lb-sorts">${noLink}</div><div class="home cat-cards lb-cards" data-sort="cats">${groups.map(([x, l]) => `<button type="button" class="card cat-card" style="--c:${col(x.color) || "var(--m4)"}" data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>
-      <span class="card-covers lb-peek">${[...l].sort((a, b) => (b.added || "").localeCompare(a.added || "")).slice(0, 5).map((i) => coverHtml(i, "mini")).join("") || tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", "", x.name)}</span>
+    body = `<div class="fchips lb-sorts">${filt}</div><div class="home cat-cards lb-cards" data-sort="cats">${groups.map(([x, l]) => `<button type="button" class="card cat-card" style="--c:${col(x.color) || "var(--m4)"}" data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>
+      <span class="card-covers lb-peek">${[...l].sort((a, b) => hasCov(b) - hasCov(a) || (b.added || "").localeCompare(a.added || "")).slice(0, 10).map((i) => coverHtml(i, "mini")).join("") || tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", "", x.name)}</span>
       <span class="card-name">${esc(x.name)}</span><span class="card-sub">${l.length} ${l.length === 1 ? "elemento" : "elementi"}</span></button>`).join("")}</div>`;
   } else { const l = lbList(t, vc); body = `${sorts}<p class="sub lb-n">${l.length} ${l.length === 1 ? "elemento" : "elementi"}</p>${l.length ? `<div class="lb-grid">${l.map(book).join("")}</div>` : `<p class="sub">Nessun elemento trovato.</p>`}`; }
   $("#libri").innerHTML = views + body;
@@ -2374,6 +2750,7 @@ Object.assign(act, {
     if (!c) return ask("Scrivi prima l'ISBN o il codice a barre.", { cancel: null });
     openWeb(`https://www.amazon.it/s?k=${encodeURIComponent(c)}`); },
   "lb-scan-man"(b) { scanStop?.(); bdraft = lbBlank($("#sc-cat")?.value || "", b.dataset.code); renderBook(); },
+  "lb-stf"(b) { pref.lbSt = b.dataset.v === "*" ? null : b.dataset.v; savePref(); renderLibri(); },
   "lb-nolink"() { pref.lbNoLink = !pref.lbNoLink; savePref(); renderLibri(); }, // solo i libri senza serie di Anime & Manga
   "lb-sort"(b) { pref.lbSort = b.dataset.v; savePref(); renderLibri(); },
   "lb-add"() { bdraft = lbBlank(tdView(tr()) || ""); renderBook(); dlg.showModal(); },
@@ -2856,8 +3233,13 @@ window.FT_SELFTEST = () => {
   console.assert(wc.sgarri === 3 && wc.insta === 46 && wc.film === 1 && wc.sport === 2 && weekCalc(wt, "2026-11-30").old && !weekCalc(wt, "2026-11-23"), "settimana: totali");
   const wm = merge({ trackers: [{ ...wt, vociU: 5, days: { ...wt.days, "2026-12-07": { film: true, u: 9 } } }] }, { trackers: [{ ...wt, voci: [], vociU: 3, days: { "2026-12-09": { bagno: true, u: 1 } } }] }).trackers[0];
   console.assert(Object.keys(wm.days).length === 3 && !wm.days["2026-12-07"].sgarri && wm.weeks["2026-11-30"].note === "x" && wm.voci.length === 10, "settimana: unione");
+  { const d = normalize({ trackers: [] }), p = d.trackers.find((t) => t.type === "pringles"), n = p.items.length; // pringles: catalogo una volta sola, i tolti non tornano
+    todoDel(p, [prId("Original")]); normalize(d);
+    console.assert(n > 200 && p.items.length === n - 1 && new Set(p.items.map((i) => i.id)).size === p.items.length, "pringles: catalogo"); }
   { const d = normalize(normalize({ trackers: [] })); console.assert(d.trackers.filter((t) => t.id === "progetti").length === 1 && d.trackers.find((t) => t.id === "progetti").cats.length === 2, "progetti: una lista sola"); }
   { const r = csvRows('id,title,creators\r\nab1,"Uno, ""due""",-\r\nab2,"a\ncapo",X\r\n'), o = libibItem(Object.fromEntries(r[0].map((h, k) => [h, r[1][k]])));
+    { const t = { items: [1, 2, 3, 4].map((o) => ({ id: "s" + o, order: o })) }, d = { id: "s4", order: 2 };
+      console.assert(orderShift(t, d, 4) === 2 && t.items.map((i) => i.order).join() === "1,3,4,4" && orderShift(t, { id: "x", order: 9 }, null) === 0, "ordine di visione: scala"); }
     console.assert(r.length === 3 && r[1][1] === 'Uno, "due"' && r[2][1] === "a\ncapo" && o.id === "lb-ab1" && o.authors === "" && lbCatId("Fumetto Italiano") === "lc-fumetto-italiano" && lbDate("2020") === "" && lbDate("2020-5-7") === "2020-05-07", "libreria: CSV di Libib"); }
   console.assert(qNum("1,5") === 1.5 && qNum("1.5") === 1.5 && qNum("1.000") === 1000 && qNum("2 kg") === null && qNum("0") === null && qNum("") === null, "cibo: quantità");
   console.assert(qBuy({ qty: 2, unit: "kg", st: "low" }, { qty: 1, unit: "kg" }).qty === 3 && qBuy({ qty: 2, unit: "kg", st: "out" }, { qty: 1, unit: "kg" }).qty === 1 && qBuy({ qty: 2, unit: "g", st: "ok" }, { qty: 1, unit: "kg" }).unit === "kg", "cibo: comprato");

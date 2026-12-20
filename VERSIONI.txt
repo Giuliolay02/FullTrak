@@ -2,6 +2,28 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.12 — 20 dicembre 2026
+- Nuova sezione Partite: segni le partite di calcio che hai visto. In «🔍 Cerca» scegli la competizione e il giorno (‹ › per il giorno
+  di partite prima o dopo) oppure la squadra e la stagione, poi tocchi ＋. Dati da ESPN: campionati principali europei, coppe nazionali,
+  coppe europee, nazionali e Mondiali, dal 2003 in poi. In «📊 Statistiche» partite, squadre, gol, marcatori, espulsioni, rigori,
+  squadre più viste con la percentuale di vittorie, i tuoi bomber, competizioni e giocatori più visti. Togliere una partita chiede conferma.
+- Partite: puoi segnare anche quelle in corso o da giocare. Contano nelle statistiche quando sono finite: risultato,
+  giocatori e gol arrivano da soli alla prima apertura delle Partite dopo la fine.
+- Nuova sezione Pringles: 286 gusti (in vendita in Italia, nel resto d'Europa e nel mondo, anche quelli fuori produzione),
+  ognuno in una tessera con la foto della confezione. In alto quelle che hai, sotto quelle che ti mancano in bianco e nero:
+  tocca una tessera per spostarla. Ricerca, filtro per zona, «+ Nuovo gusto» (anche con la foto) e ✎ per modificare o eliminare.
+- Pringles: quando segni o togli un gusto compare un messaggio; prima di togliere un gusto dalla collezione l'app chiede se sei sicuro.
+  Quelle che hai si possono ordinare per nome, per ultime aggiunte o per prime aggiunte.
+- Anime & Manga: ogni serie ha il suo numero nell'ordine di visione. Se dai a una serie un numero già usato, quella che lo aveva
+  e tutte le seguenti scalano di uno (e se la sposti, il suo vecchio posto si richiude). Dopo «Salva» ti dice quante serie ha spostato.
+- Libreria: filtro per stato (Da leggere, In lettura, Letto, Abbandonato) accanto a «Non collegati».
+- Libreria: nelle schede delle collezioni si vedono prima le copertine; i libri senza immagine vanno in fondo.
+- ⚙ Impostazioni: «Sezioni in home» è un menù che si apre e si chiude.
+- Estratto conto: il riquadro per aggiungere una spesa («Cosa», importo, data, categoria) è il primo della pagina.
+- Telefono: per uscire dall'app basta un Indietro (dopo un aggiornamento ne servivano due).
+- Telefono: in Progetti e Cose da fare il campo di testo sta da solo sulla prima riga e il menù del progetto sempre sotto,
+  qualunque progetto scegli.
+
 1.10 — 20 dicembre 2026
 - 📚 Libreria: la tua biblioteca di Libib dentro FullTrak, con le copertine. In «Tutte» una scheda per collezione con le copertine
   degli ultimi aggiunti; toccala per vedere tutta la collezione, ordinata per titolo, autore, ultimi aggiunti o data di uscita.
