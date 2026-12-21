@@ -2,6 +2,31 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.14 — 21 dicembre 2026
+- Nuova sezione Pokémon: i voti dati ai Pokémon con gli amici, con immagine, media e voto di ognuno. Si cerca per nome,
+  si filtra per generazione, media, amico (votati / da votare) e forme (Mega, regionali…) e si ordina per numero, nome,
+  media, voti, «più discussi», «più d'accordo» o voto di un amico. «📊 Statistiche»: media di ogni
+  amico per generazione, i più amati, i meno amati e i più discussi. Tocca un Pokémon per cambiare i voti, la sua immagine per vederla in grande; «Amici» per
+  aggiungere o rinominare chi vota. Tutti i Pokémon del Pokédex (PokeAPI) sono sempre nell'elenco: quelli nuovi si
+  aggiungono da soli. Con «+ Nuovo» aggiungi quelli che lì mancano (es. una forma).
+- Nuova sezione Stadi: le tue valutazioni degli stadi visitati. Per ogni stadio squadra, città, paese, data della visita,
+  foto, un voto e un commento per ogni voce e il voto totale. Le voci e i loro gruppi (Stadio, Tour, Shop) si cambiano
+  con «Voci». In «📊 Statistiche»: classifica, media di ogni voce con lo stadio migliore e peggiore, paesi, città e anni.
+- Pokémon, nuova scheda «🃏 Carte» (tra Voti e Statistiche): per ogni Pokémon la carta preferita di ogni amico.
+  Tocca un Pokémon e «Scegli»: compaiono tutte le sue carte uscite (da TCGdex, si aggiorna da solo), dalla più nuova, con
+  il filtro «Carte fisiche / Pocket»; oppure incolli il link di un'immagine. Toccando una carta la vedi in grande.
+- Partite: mentre una ricerca carica, le tendine non si chiudono più da sole: si possono aprire e scegliere.
+- Settimana: con le frecce della tastiera ti sposti tra le caselle (↑↓ stessa colonna, ←→ casella accanto;
+  nelle caselle coi numeri ←→ passano oltre solo col cursore all'inizio o alla fine). Dopo un tocco il cursore resta lì.
+- Il pulsante «Sincronizzato» apre la sua finestra (stato e «Sincronizza ora»); ⚙ apre le Impostazioni.
+- Impostazioni → «Sezioni: home, nome e foto»: con ✏️ cambi il nome di una sezione e le metti una foto (link https di
+  un'immagine) che in home prende il posto delle copertine.
+- Libreria: in home la scheda mostra le copertine degli ultimi libri aggiunti.
+- Cibo → Menù: ogni ingrediente può avere la quantità (es. 80 g) e un'alternativa con «+ oppure…» (es. riso oppure
+  pasta): basta che ce ne sia uno dei due in dispensa.
+- Cibo → Menù: un pasto può avere più ricette (es. «Pasta al sugo» e «Insalata»), ognuna col suo nome e i suoi ingredienti: tocca «+ Altra ricetta».
+- Stili: Classico è il primo della fila, come nelle altre app.
+
 1.13 — 20 dicembre 2026
 - Partite: in «Le mie» puoi filtrare per competizione, stagione, squadra e anno e ordinare per più recenti, meno recenti,
   competizione o più gol. Gli stessi filtri valgono anche per le statistiche; «Togli i filtri» le rimostra tutte.

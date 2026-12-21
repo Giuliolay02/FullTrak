@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.13"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.14"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -44,6 +44,13 @@ const libriBlank = () => ({ id: "libri", type: "libri", name: "Libreria", items:
 // 1.11: Pringles = gusti da collezionare (catalogo nella sezione Pringles più sotto)
 // 1.12: Partite = partite di calcio viste (dati da ESPN, sezione Partite più sotto)
 const partiteBlank = () => ({ id: "partite", type: "partite", name: "Partite", items: [], deleted: {} });
+// 1.14: Pokémon = voti dati ai Pokémon con gli amici (sezione Pokémon più sotto)
+const pokemonBlank = () => ({ id: "pokemon", type: "pokemon", name: "Pokémon", people: [], peopleU: 0, items: [], deleted: {} });
+const pkcarteBlank = () => ({ id: "pkcarte", type: "pkcarte", name: "Carte Pokémon", items: [], deleted: {} });
+const ST_GROUPS = [["sg-stadio", "Stadio"], ["sg-tour", "Tour"], ["sg-shop", "Shop"]];
+const ST_CRIT = [["zona", "Zona", "sg-stadio"], ["esterno", "Esterno", "sg-stadio"], ["spalti", "Spalti", "sg-stadio"], ["interni", "Interni", "sg-stadio"],
+  ["guida", "Guida", "sg-tour"], ["cose", "Cose", "sg-tour"], ["memorabilia", "Memorabilia", "sg-tour"], ["fornitura", "Fornitura", "sg-shop"], ["stile", "Stile", "sg-shop"], ["carte", "Carte", "sg-shop"]];
+const stadiBlank = () => ({ id: "stadi", type: "stadi", name: "Stadi", groups: ST_GROUPS.map(([id, name]) => ({ id, name })), crit: ST_CRIT.map(([id, name, g]) => ({ id, name, g })), critU: 0, items: [], deleted: {} });
 const pringlesBlank = () => ({ id: "pringles", type: "pringles", name: "Pringles", items: [], deleted: {} });
 // Catalogo dei gusti (fonti e regole nella sezione Pringles più sotto)
 // Foto: "K…" = images.kglobalservices.com/www.pringles.com…, "T…" = www.taquitos.net/im/… (prImg)
@@ -103,6 +110,9 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.type === "libri")) d.trackers.push(libriBlank()); // 1.10: libreria
   if (!d.trackers.some((t) => t.type === "pringles")) d.trackers.push(pringlesBlank()); // 1.11: pringles
   if (!d.trackers.some((t) => t.type === "partite")) d.trackers.push(partiteBlank()); // 1.12: partite
+  if (!d.trackers.some((t) => t.type === "pokemon")) d.trackers.push(pokemonBlank()); // 1.14: pokémon
+  if (!d.trackers.some((t) => t.type === "pkcarte")) d.trackers.push(pkcarteBlank()); // 1.14: carte pokémon
+  if (!d.trackers.some((t) => t.type === "stadi")) d.trackers.push(stadiBlank()); // 1.14: stadi
   if (!d.trackers.some((t) => t.id === "liste")) d.trackers.push(listeBlank()); // 1.7: liste // 1.7: progetti (cose da fare per progetto)
   for (const t of d.trackers) {
     if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
@@ -113,6 +123,9 @@ function normalize(d) {
     if (t.type === "libri") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "pringles") { t.items ??= []; t.deleted ??= {}; prSeed(t); continue; }
+    if (t.type === "stadi") { const b = stadiBlank(); t.items ??= []; t.deleted ??= {}; t.groups ??= b.groups; t.crit ??= b.crit; t.critU ??= 0; continue; }
+    if (t.type === "pkcarte") { t.items ??= []; t.deleted ??= {}; continue; }
+    if (t.type === "pokemon") { t.items ??= []; t.deleted ??= {}; t.people ??= []; t.peopleU ??= 0; continue; }
     if (t.type === "partite") { t.items ??= []; t.deleted ??= {}; for (const i of t.items) i.ss = paSsDate(i.date, i.lg) || i.ss; continue; } // stagione dalla data (ESPN scrive l'anno in modi diversi)
     if (t.type === "todo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; } // 1.6: categorie (blocco unico come nel conto)
     if (t.type === "week") {
@@ -169,7 +182,7 @@ if (pref.v !== 2) { Object.assign(pref, { heads: false, v: 2 }); localStorage.se
 const savePref = () => localStorage.setItem(KVIEW, JSON.stringify(pref));
 
 /* ---------- Aspetto (come "🎨 Stile e colori" di Frugames): db.look = {stile, scuro, colore, u}, uguale su tutti i dispositivi ---------- */
-const LOOK_STILI = [["material", "▢ Material"], ["classico", "✨ Classico"], ["quaderno", "📘 Quaderno"], ["nuvola", "☁️ Nuvola"], ["w7", "🪟 Windows 7"], ["w95", "💾 Windows 95"]];
+const LOOK_STILI = [["classico", "✨ Classico"], ["material", "▢ Material"], ["quaderno", "📘 Quaderno"], ["nuvola", "☁️ Nuvola"], ["w7", "🪟 Windows 7"], ["w95", "💾 Windows 95"]];
 const LOOK_DUE = ["material", "quaderno", "nuvola", "w7", "w95"]; // stili con chiaro e scuro
 const LOOK_SWATCHES = [["", "Originale"], ["#2a5fb0", "Blu"], ["#1f8fa8", "Azzurro"], ["#1f8a55", "Verde"], ["#a8323a", "Rosso"],
   ["#b8611f", "Arancione"], ["#a8327a", "Rosa"], ["#5a5f6b", "Grigio"]];
@@ -333,7 +346,7 @@ function addNames(p, names) {
 /* ---------- Schermate ---------- */
 function syncHtml() {
   const s = { off: "Non sincronizzato", pending: "Da salvare…", busy: "Sincronizzo…", ok: "Sincronizzato ✓", err: "Errore di sincronizzazione" }[syncState];
-  return `<button class="sync ${syncState === "err" ? "err" : ""}" data-act="settings" title="${esc(syncErr)}">${s}</button>`;
+  return `<button class="sync ${syncState === "err" ? "err" : ""}" data-act="sync-info" title="${esc(syncErr)}">${s}</button>`;
 }
 
 // Copertine delle prime serie (in ordine di fascia) per la scheda della home.
@@ -343,15 +356,15 @@ const homeCovers = (t) => t.tiers.flatMap((x) => t.items.filter((i) => tierOf(t,
 const HOME_SOON = [];
 // Schede della home nell'ordine scelto trascinandole (db.order.ids, uguale su ogni dispositivo); le nuove in fondo
 const homeOrder = () => { const ids = db.order?.ids || [], at = (t) => (ids.includes(t.id) ? ids.indexOf(t.id) : ids.length + db.trackers.indexOf(t));
-  return [...db.trackers].sort((p, q) => at(p) - at(q)); };
+  return [...db.trackers].filter((t) => t.type !== "pkcarte").sort((p, q) => at(p) - at(q)); }; // Carte Pokémon = scheda «🃏 Carte» dentro Pokémon (chiesto il 21/12/2026), non in home
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite })[tr().type] ?? renderTracker)();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
     <main class="wrap"><div class="home" data-sort="home">${homeOrder().filter((t) => t.home !== false).map((t) => `
-      <button class="card" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard })[t.type]?.(t) ?? `
+      <button class="card ${httpsUrl(t.img) ? "has-photo" : ""}" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${httpsUrl(t.img) ? `<img class="card-photo" src="${esc(t.img)}" alt="" loading="lazy">` : ""}${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         <span class="card-name">${esc(t.name)}</span>
         <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
@@ -1049,13 +1062,21 @@ function renderStats() {
     <div class="actions"><span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
 }
 
+function renderSyncInfo() { // stato della sincronizzazione con GitHub; collegare/scollegare resta nelle Impostazioni
+  const st = { off: "Questo dispositivo non è collegato a GitHub: i dati restano solo qui.", pending: "Ci sono modifiche da salvare su GitHub…", busy: "Sincronizzazione in corso…",
+    ok: "Tutto salvato: PC e telefono vedono le stesse cose.", err: "Errore di sincronizzazione: " + esc(syncErr) }[syncState];
+  dlg.innerHTML = `<form class="sheet" method="dialog" id="sync-info"><h2>Sincronizzazione</h2>
+    <p>${st}</p>${cfg ? `<p class="sub">File <b>${FILE}</b> nel repo <b>${esc(cfg.repo)}</b>.</p>` : ""}
+    <div class="actions">${cfg ? `<button type="button" class="tonal" data-act="sync-now" ${syncState === "busy" ? "disabled" : ""}>Sincronizza ora</button>` : `<button type="button" class="tonal" data-act="sync-cfg">Collega GitHub</button>`}
+      <span class="grow"></span><button type="button" class="filled" data-act="close">Chiudi</button></div></form>`;
+}
 function renderSettings() {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Impostazioni</h2>
     <h3>Aspetto</h3>
     ${lookControls(appLook())}
-    <details class="cats-box home-box"${openBox.has("home-sel") ? " open" : ""}><summary data-act="home-box">Sezioni in home (${db.trackers.filter((t) => t.home !== false).length} di ${db.trackers.length})</summary>
-    ${db.trackers.map((t) => `<label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
-      <span>${esc(t.name)}</span></label>`).join("")}</details>
+    <details class="cats-box home-box"${openBox.has("home-sel") ? " open" : ""}><summary data-act="home-box">Sezioni: home, nome e foto (${db.trackers.filter((t) => t.home !== false).length} di ${db.trackers.length} in home)</summary>
+    ${homeOrder().map((t) => `<div class="sec-row"><label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
+      <span>${esc(t.name)}</span></label><button type="button" class="tonal small" data-act="sec-edit" data-id="${esc(t.id)}" aria-label="Nome e foto di ${esc(t.name)}" title="Nome e foto">✏️</button></div>`).join("")}</details>
     <h3>Sincronizzazione con GitHub</h3>
     <p>I dati vanno nel file <b>${FILE}</b> di un tuo repo GitHub <b>privato</b>, così PC e telefono vedono le stesse cose.
       Serve un token "fine-grained" (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens)
@@ -1087,6 +1108,10 @@ function renderSettings() {
       <span class="grow"></span><button type="button" class="text" data-act="close">Chiudi</button></div></form>`;
 }
 
+dlg.addEventListener("input", (e) => { // anteprima della foto della sezione mentre si incolla il link
+  if (e.target.id !== "sec-img") return;
+  const u = httpsUrl(e.target.value.trim()); $(".sec-prev").innerHTML = u ? `<img src="${esc(u)}" alt="Anteprima">` : "";
+});
 let lookTimer = 0;
 dlg.addEventListener("input", (e) => {
   if (e.target.id !== "look-color") return;
@@ -1148,7 +1173,7 @@ const act = {
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
     if (!navTop) navPush("sezione"); // Indietro (telefono, mouse) torna alla home invece di uscire
-    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite"].includes(tr()?.type)) fillAltNames(tr());
+    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite", "pokemon", "pkcarte", "stadi"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
@@ -1278,6 +1303,24 @@ const act = {
   compact() { pref.compact = !pref.compact; savePref(); renderTracker(); },
   details() { pref.details = !pref.details; savePref(); renderTracker(); },
   "home-box"(b, e) { e.preventDefault(); const d = b.parentNode; d.open = !d.open; d.open ? openBox.add("home-sel") : openBox.delete("home-sel"); }, // aperto resta aperto ridisegnando
+  "sec-edit"(b) { // nome e foto (link https) di una sezione; si torna alle Impostazioni (Progetti, 20/12/2026)
+    const t = db.trackers.find((x) => x.id === b.dataset.id);
+    if (!t) return;
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Sezione «${esc(t.name)}»</h2>
+      <label class="f"><span>Nome</span><input id="sec-name" value="${esc(t.name)}" autocomplete="off"></label>
+      <label class="f"><span>Foto (link https di un'immagine)</span><input id="sec-img" type="url" value="${esc(t.img || "")}" placeholder="https://…" autocomplete="off"></label>
+      <p class="sub">In home la foto prende il posto delle copertine. Vuoto = come prima.</p>
+      <div class="sec-prev">${httpsUrl(t.img) ? `<img src="${esc(t.img)}" alt="Anteprima">` : ""}</div>
+      <div class="actions"><button type="button" class="text" data-act="settings">Annulla</button><span class="grow"></span>
+        <button type="button" class="filled" data-act="sec-save" data-id="${esc(t.id)}">Salva</button></div></form>`;
+  },
+  async "sec-save"(b) {
+    const t = db.trackers.find((x) => x.id === b.dataset.id), name = $("#sec-name").value.trim(), raw = $("#sec-img").value.trim(), img = httpsUrl(raw.replace(/^http:\/\//, "https://"));
+    if (!t) return;
+    if (!name) return ask("Scrivi il nome della sezione.", { cancel: null });
+    if (raw && !img) return ask("Il link della foto deve cominciare con https://", { cancel: null });
+    t.name = name; t.img = img; t.metaU = Date.now(); persist(); render(); renderSettings(); toast("Salvato ✓");
+  },
   "home-tog"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id);
     t.home = t.home === false; t.homeU = Date.now(); persist(); renderSettings(); render(); // la home dietro la finestra si aggiorna subito
@@ -1309,6 +1352,9 @@ const act = {
   "f-clear"() { pref.tiers = []; pref.types = []; savePref(); renderTracker(); },
   "tiers-save"() { const t = tr(); t.tiers = tdraft; t.tiersU = Date.now(); persist(); dlg.close(); render(); },
   settings() { renderSettings(); dlg.showModal(); },
+  "sync-info"() { renderSyncInfo(); dlg.showModal(); }, // il pulsante «Sincronizzato» ha la sua finestra (Progetti, 20/12/2026): prima apriva le Impostazioni
+  "sync-now"() { sync(); },
+  "sync-cfg"() { renderSettings(); },
   async news() {
     let text;
     try { const r = await fetch("VERSIONI.txt", { cache: "no-store" }); if (!r.ok) throw 0; text = (await r.text()).replace(/^\uFEFF/, ""); }
@@ -1944,6 +1990,446 @@ Object.assign(act, {
   },
 });
 
+/* ---------- Pokémon: i voti dati ai Pokémon con gli amici (tracker type "pokemon", id "pokemon") ----------
+   people: [{id, name}] + peopleU (blocco unico), items: {id, n (nome), g (generazione 1–9), o (posizione), dex (numero del Pokédex, per l'immagine), v: {id amico: voto}, u}.
+   Storico da importa-pokemon.py (foglio "voti" di cazzi pokemon.xlsx, id fissi pk-<posizione>). Immagini da PokeAPI (solo collegate). */
+let pkQ = "", pkMore = 100; // ricerca; quanti se ne vedono nell'elenco
+const PK_GEN = ["Prima", "Seconda", "Terza", "Quarta", "Quinta", "Sesta", "Settima", "Ottava", "Nona", "Decima"];
+const PK_LAST = [151, 251, 386, 493, 649, 721, 809, 905, 1025]; // ultimo numero del Pokédex di ogni generazione (dopo: la decima)
+const pkGenOf = (dex) => { const k = PK_LAST.findIndex((x) => dex <= x); return k < 0 ? PK_LAST.length + 1 : k + 1; };
+/* Nomi dei Pokémon (inglese e italiano) da PokeAPI: stesso file di importa-pokemon.py, si aggiorna quando escono Pokémon nuovi.
+   Copia sul dispositivo in localStorage "fulltrak-pokedex" {t, l: [[numero, inglese, italiano]]}, riletta dopo 30 giorni o col pulsante. */
+const PK_CSV = "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv";
+let pkDexL = (() => { try { return JSON.parse(localStorage.getItem("fulltrak-pokedex")) || null; } catch { return null; } })();
+async function pkDexLoad(force) {
+  if (!force && pkDexL && Date.now() - pkDexL.t < 7 * 864e5) return pkDexL.l;
+  const r = await fetch(PK_CSV, { cache: "no-cache" }); if (!r.ok) throw new Error("PokeAPI: " + r.status);
+  const m = new Map();
+  for (const [id, lang, name] of csvRows(await r.text()).slice(1)) if (lang === "9" || lang === "8") { const x = m.get(+id) || [+id, "", ""]; x[lang === "9" ? 1 : 2] = name; m.set(+id, x); }
+  pkDexL = { t: Date.now(), l: [...m.values()].filter((x) => x[0] > 0 && x[1]).sort((a, b) => a[0] - b[0]) };
+  localStorage.setItem("fulltrak-pokedex", JSON.stringify(pkDexL)); return pkDexL.l;
+}
+const pkKey = (s) => String(s).normalize("NFKD").replace(/[^a-z0-9♂♀]/gi, "").toLowerCase();
+const pkFind = (name) => pkDexL?.l.find((x) => pkKey(x[1]) === pkKey(name) || pkKey(x[2]) === pkKey(name));
+const pkMatch = (name) => pkFind(name) || name.split(/[\s/]+/).map(pkFind).find(Boolean); // forme: «Charizard Mega X» → Charizard
+const pkIdTxt = (dex, g) => `${dex ? "N. " + dex + " del Pokédex · " : ""}${g ? PK_GEN[g - 1] + " generazione" : ""}`;
+const pkFixed = (t, i) => !!i.dex && !!pkDexL?.l.some((x) => x[0] === i.dex) && !t.items.some((x) => x !== i && x.dex === i.dex); // unico del suo numero nel Pokédex: non si toglie
+const pkNamesHtml = () => (pkDexL?.l || []).map((x) => `<option value="${esc(x[1])}">${x[2] && x[2] !== x[1] ? `<option value="${esc(x[2])}">` : ""}`).join("");
+const pkTab = () => (["stat", "cards"].includes(pref.pkTab) ? pref.pkTab : "list");
+const pkVotes = (t, i) => t.people.map((p) => i.v?.[p.id]).filter((x) => Number.isFinite(x));
+const pkMean = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null);
+const pkAvg = (t, i) => pkMean(pkVotes(t, i));
+const pkDiv = (t, i) => { const l = pkVotes(t, i), m = pkMean(l); return l.length < 3 ? 0 : Math.sqrt(pkMean(l.map((x) => (x - m) ** 2))); }; // quanto non sono d'accordo
+const pkNum = (x, d = 1) => (x == null ? "–" : x.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const pkImg = (i, big) => (i.dex > 0 ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${big ? "other/official-artwork/" : ""}${i.dex}.png` : "");
+const pkCls = (a) => (a == null ? "" : a >= 8 ? "good" : a >= 6 ? "mid" : "bad");
+const pkPic = (i, cls = "pk-img") => `<span class="${cls}" ${pkImg(i) ? `data-act="pk-zoom" data-id="${esc(i.id)}" title="Ingrandisci"` : ""}>${pkImg(i) ? `<img src="${esc(pkImg(i))}" alt="" loading="lazy">` : ""}</span>`;
+const pkSort = (t) => { const s = pref.pkSort || "num"; return s.startsWith("p:") && !t.people.some((p) => "p:" + p.id === s) ? "num" : s; };
+// Filtri dell'elenco (pref.pkF): m = media (8 | 6 | 0 | none), p = "y:<amico>" votati da / "n:<amico>" da votare, k = base | form
+const PK_FORM = /\b(mega|gigantamax|gmax|alola|alolan|galar|galarian|hisui|hisuian|paldea|paldean|forma|forme|form|origin|primal|archeo)\b/i;
+const pkF = (t) => { const f = { m: "", p: "", k: "", ...(pref.pkF || {}) }; if (f.p && !t.people.some((p) => p.id === f.p.slice(2))) f.p = ""; return f; };
+function pkFilt(t, i, f) {
+  const a = pkAvg(t, i);
+  if (f.m && !(f.m === "none" ? a == null : a != null && (f.m === "8" ? a >= 8 : f.m === "6" ? a >= 6 && a < 8 : a < 6))) return false;
+  if (f.p && Number.isFinite(i.v?.[f.p.slice(2)]) !== (f.p[0] === "y")) return false;
+  return !f.k || PK_FORM.test(i.n) === (f.k === "form");
+}
+function pokemonCard(t) {
+  const seen = new Set(), top = t.items.filter((i) => pkVotes(t, i).length >= 3).sort((a, b) => pkAvg(t, b) - pkAvg(t, a)).filter((i) => i.dex && !seen.has(i.dex) && seen.add(i.dex)).slice(0, 4); // forme dello stesso Pokémon: una volta
+  const all = pkMean(t.items.flatMap((i) => pkVotes(t, i)));
+  return `<span class="card-covers pk-covers">${top.map((i) => pkImg(i) ? `<img src="${esc(pkImg(i))}" alt="" loading="lazy">` : "").join("") || tile("#e53935", "⚡", t.items.length, "Pokémon")}</span>
+    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} Pokémon · media ${pkNum(all)}</span>`;
+}
+/* Tutto il Pokédex di PokeAPI è nell'elenco (chiesto il 21/12/2026): all'apertura della sezione (una volta per sessione, elenco riletto
+   ogni 7 giorni) le specie che mancano si aggiungono da sole, senza voti, con id fisso pk-d<numero> (niente doppioni tra dispositivi). */
+let pkAutoDone = false;
+async function pkAuto() {
+  if (pkAutoDone) return; pkAutoDone = true;
+  try {
+    const l = await pkDexLoad(), t = db.trackers.find((x) => x.type === "pokemon"), have = new Set(t.items.map((i) => i.dex));
+    const add = l.filter((x) => !have.has(x[0]) && !t.items.some((i) => i.id === "pk-d" + x[0]));
+    if (!add.length) return;
+    let o = Math.max(0, ...t.items.map((i) => i.o || 0)); const now = Date.now();
+    for (const x of add) { delete t.deleted["pk-d" + x[0]]; t.items.push({ id: "pk-d" + x[0], n: x[1], g: Math.min(pkGenOf(x[0]), PK_GEN.length), o: ++o, dex: x[0], v: {}, u: now }); }
+    persist(); if (tr()?.type === "pokemon") renderPokemon();
+    toast(add.length === 1 ? `Aggiunto ${add[0][1]} dal Pokédex` : `Aggiunti ${add.length} Pokémon dal Pokédex`);
+  } catch { pkAutoDone = false; } // senza internet: si riprova alla prossima apertura
+}
+function renderPokemon() {
+  const t = tr(), tab = pkTab();
+  pkAuto();
+  if (!$("#pkin")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header><main class="wrap"><div id="pkin"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="pk-tab" data-v="${k}">${l}</button>`;
+  const g = pref.pkG || 0, inG = (i) => !g || i.g === g;
+  const gChips = `<div class="fchips" role="group" aria-label="Generazione">${[0, ...new Set(t.items.map((i) => i.g).filter(Boolean))].sort((a, b) => a - b).map((k) => `<button type="button" class="fchip ${g === k ? "on" : ""}" aria-pressed="${g === k}" data-act="pk-g" data-v="${k}">${k ? k + "ª gen." : "Tutte"}</button>`).join("")}</div>`;
+  let body;
+  if (tab === "cards") body = pcBody();
+  else if (tab === "list") {
+    const q = pkQ.trim().toLowerCase(), s = pkSort(t), pid = s.startsWith("p:") ? s.slice(2) : "";
+    const key = { avg: (i) => -(pkAvg(t, i) ?? -99), low: (i) => pkAvg(t, i) ?? 99, div: (i) => -pkDiv(t, i), agree: (i) => (pkVotes(t, i).length < 3 ? 99 : pkDiv(t, i)), num: (i) => i.o || 1e9, numd: (i) => -(i.o || 0),
+      many: (i) => -pkVotes(t, i).length, few: (i) => pkVotes(t, i).length, az: () => 0, za: () => 0 }[s] || ((i) => -(i.v?.[pid] ?? -99));
+    const byName = s === "az" ? 1 : s === "za" ? -1 : 0, f = pkF(t);
+    const l = t.items.filter((i) => inG(i) && (!q || i.n.toLowerCase().includes(q)) && pkFilt(t, i, f)).map((i) => [key(i), i])
+      .sort((a, b) => a[0] - b[0] || byName * a[1].n.localeCompare(b[1].n, "it") || (a[1].o || 0) - (b[1].o || 0)).map(([, i]) => i);
+    const opts = [["num", "Numero"], ["numd", "Numero (dal più alto)"], ["az", "Nome A → Z"], ["za", "Nome Z → A"], ["avg", "Media più alta"], ["low", "Media più bassa"],
+      ["div", "Più discussi"], ["agree", "Più d'accordo"], ["many", "Più voti"], ["few", "Meno voti"], ...t.people.map((p) => ["p:" + p.id, "Voto di " + p.name])];
+    const sel = (k, label, l2) => `<select class="num" data-pk-f="${k}" aria-label="${label}">${l2.map(([v, n]) => `<option value="${esc(v)}" ${f[k] === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    const filters = `<div class="pk-filters">${sel("m", "Media", [["", "Tutte le medie"], ["8", "Media da 8 in su"], ["6", "Media da 6 a 8"], ["0", "Media sotto 6"], ["none", "Senza voti"]])}
+      ${sel("p", "Amico", [["", "Tutti gli amici"], ...t.people.flatMap((p) => [["y:" + p.id, "Votati da " + p.name], ["n:" + p.id, "Da votare per " + p.name]])])}
+      ${sel("k", "Forme", [["", "Base e forme"], ["base", "Solo base"], ["form", "Solo forme (Mega, regionali…)"]])}
+      ${f.m || f.p || f.k ? `<button type="button" class="text small" data-act="pk-fclear">Togli i filtri</button>` : ""}</div>`;
+    body = `<form class="todo-add" autocomplete="off" onsubmit="return false"><input id="pk-q" class="search" type="search" placeholder="Cerca un Pokémon…" aria-label="Cerca un Pokémon" value="${esc(pkQ)}">
+        <select id="pk-sort" class="num" aria-label="Ordina">${opts.map(([k, n]) => `<option value="${esc(k)}" ${s === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <button type="button" class="filled" data-act="pk-new">+ Nuovo</button><button type="button" class="tonal" data-act="pk-people">Amici</button></form>${gChips}
+${filters}
+      <p class="sub">${l.length} Pokémon</p>
+      <ol class="pays pk-list">${l.slice(0, pkMore).map((i) => { const a = pkAvg(t, i);
+        return `<li><button type="button" class="pay pk-row" data-act="pk-edit" data-id="${esc(i.id)}">${pkPic(i)}
+          <span class="pay-w"><b>${esc(i.n)}</b><small>${i.g ? i.g + "ª gen." : ""}${i.dex ? " · n. " + i.dex : ""}</small>
+          <span class="pk-votes">${t.people.filter((p) => Number.isFinite(i.v?.[p.id])).map((p) => `<span class="${p.id === pid ? "on" : ""}">${esc(p.name)} <b>${pkNum(i.v[p.id])}</b></span>`).join("")}</span></span>
+          <span class="pk-avg ${pkCls(a)}" title="Media">${pkNum(a)}</span></button></li>`; }).join("") || `<li class="sub">Nessun Pokémon${q ? " con questo nome" : ""}.</li>`}</ol>
+      ${l.length > pkMore ? `<p><button type="button" class="tonal" data-act="pk-more">Mostra altri (${l.length - pkMore})</button></p>` : ""}`;
+  } else {
+    const avgOf = (items, p) => pkMean(items.flatMap((i) => (p ? (Number.isFinite(i.v?.[p.id]) ? [i.v[p.id]] : []) : pkVotes(t, i))));
+    const rows = [...PK_GEN.map((n, k) => [`${k + 1}ª`, t.items.filter((i) => i.g === k + 1)]), ["Tutte", t.items]];
+    const voted = t.items.filter((i) => inG(i) && pkVotes(t, i).length >= 3);
+    const top = (l, f, v) => `<ol class="pays pk-top">${l.map((i) => `<li><button type="button" class="pay pk-row" data-act="pk-edit" data-id="${esc(i.id)}">${pkPic(i)}<span class="pay-w"><b>${esc(i.n)}</b><small>${pkVotes(t, i).length} voti${v ? " · " + v(i) : ""}</small></span>
+      <span class="pk-avg ${pkCls(f(i))}">${pkNum(f(i))}</span></button></li>`).join("")}</ol>`;
+    const by = (f) => [...voted].sort((a, b) => f(a) - f(b));
+    body = `<h3 class="td-cat">Media dei voti per generazione</h3>
+      <div class="pk-tab-w"><table class="pk-tab"><thead><tr><th>Gen.</th>${t.people.map((p) => `<th>${esc(p.name)}</th>`).join("")}<th>Tutti</th></tr></thead>
+        <tbody>${rows.map(([n, items]) => `<tr class="${n === "Tutte" ? "tot" : ""}"><th>${n}</th>${[...t.people, null].map((p) => { return `<td>${pkNum(avgOf(items, p), 2)}</td>`; }).join("")}</tr>`).join("")}
+        <tr class="cnt"><th>Voti</th>${t.people.map((p) => `<td>${t.items.filter((i) => Number.isFinite(i.v?.[p.id])).length}</td>`).join("")}<td>${t.items.reduce((s, i) => s + pkVotes(t, i).length, 0)}</td></tr></tbody></table></div>
+      ${gChips}
+      <h3 class="td-cat">I più amati</h3>${top(by((i) => -pkAvg(t, i)).slice(0, 10), (i) => pkAvg(t, i))}
+      <h3 class="td-cat">I meno amati</h3>${top(by((i) => pkAvg(t, i)).slice(0, 10), (i) => pkAvg(t, i))}
+      <h3 class="td-cat">I più discussi <small>(voti più lontani tra loro)</small></h3>${top(by((i) => -pkDiv(t, i)).slice(0, 10), (i) => pkAvg(t, i), (i) => { const l = pkVotes(t, i); return `da ${pkNum(Math.min(...l))} a ${pkNum(Math.max(...l))}`; })}`;
+  }
+  const ae = document.activeElement, fid = ["pk-q", "pc-q"].includes(ae?.id) ? ae.id : null, f = fid && ae.selectionStart;
+  $("#pkin").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("list", "📋 Voti")}${tabBtn("cards", "🃏 Carte")}${tabBtn("stat", "📊 Statistiche")}</div>${body}`;
+  if (fid && $("#" + fid)) { const q = $("#" + fid); q.focus(); q.setSelectionRange(f, f); }
+}
+app.addEventListener("input", (e) => { if (e.target.id === "pk-q") { pkQ = e.target.value; pkMore = 100; renderPokemon(); } });
+app.addEventListener("change", (e) => { if (e.target.dataset.pkF) { pref.pkF = { ...pkF(tr()), [e.target.dataset.pkF]: e.target.value }; savePref(); pkMore = 100; renderPokemon(); } else if (e.target.id === "pk-sort") { pref.pkSort = e.target.value; savePref(); renderPokemon(); } });
+const pkVal = (s) => { const x = String(s ?? "").trim().replace(",", "."); if (!x) return null; const n = Number(x); return Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n * 100) / 100 : NaN; };
+function pkDialog(i) {
+  const t = tr();
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${i ? esc(i.n) : "Nuovo Pokémon"}</h2>
+    ${i && pkImg(i) ? `<img class="pk-big" src="${esc(pkImg(i, true))}" alt="" data-act="pk-zoom" data-id="${esc(i.id)}" title="Ingrandisci">` : ""}
+    <label class="f"><span>Nome</span><input id="pk-n" data-list="pk-names" value="${esc(i?.n || pkQ.trim())}" placeholder="Scrivi e scegli dall'elenco" autocomplete="off"></label><datalist id="pk-names">${pkNamesHtml()}</datalist>
+    <p class="sub pk-id" id="pk-id">${i ? pkIdTxt(i.dex, i.g) : "Qui aggiungi i Pokémon che mancano nel Pokédex (es. una forma): scrivi anche il nome del Pokémon, così prende numero e generazione."}</p>
+    <h3 class="td-cat">Voti <small>(da 0 a 10, vuoto = non ha votato)</small></h3>
+    <div class="pk-vote-grid">${t.people.map((p) => `<label class="f"><span>${esc(p.name)}</span><input class="pk-v" data-p="${esc(p.id)}" inputmode="decimal" value="${Number.isFinite(i?.v?.[p.id]) ? esc(pkNum(i.v[p.id], 1).replace(",0", "")) : ""}" autocomplete="off"></label>`).join("") || `<p class="sub">Aggiungi prima gli amici con «Amici».</p>`}</div>
+    <div class="actions">${i && !pkFixed(t, i) ? `<button type="button" class="text danger" data-act="pk-del" data-id="${esc(i.id)}">Elimina</button>` : ""}<span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="pk-save" data-id="${esc(i?.id || "")}">Salva</button></div></form>`;
+  dlg.showModal();
+  if (!pkDexL?.l.length || Date.now() - pkDexL.t > 7 * 864e5) pkDexLoad().then(() => { const l = dlg.querySelector("#pk-names"); if (l) l.innerHTML = pkNamesHtml(); }).catch(() => {}); // senza internet: si scrive a mano
+}
+// Nome scelto dall'elenco del Pokédex: numero e generazione si mettono da soli
+dlg.addEventListener("change", (e) => {
+  if (e.target.id !== "pk-n") return;
+  if (dlg.querySelector('[data-act="pk-save"]')?.dataset.id) return; // Pokémon già in elenco: numero e generazione non cambiano
+  const x = pkMatch(e.target.value); $("#pk-id").textContent = x ? pkIdTxt(x[0], pkGenOf(x[0])) : "Non è nel Pokédex: si salva senza numero e senza generazione.";
+});
+let pkPeople = null; // bozza della finestra Amici
+function renderPkPeople() {
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Amici</h2><p class="sub">Chi dà i voti. Togliendo un amico i suoi voti non si vedono più.</p>
+    ${pkPeople.map((p, k) => `<div class="ml-r pk-pr"><input class="num" data-pk-p="${k}" value="${esc(p.name)}" placeholder="Nome" aria-label="Nome dell'amico ${k + 1}" autocomplete="off">
+      <button type="button" class="x" data-act="pk-p-del" data-i="${k}" aria-label="Togli ${esc(p.name)}">×</button></div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="pk-p-add">+ Amico</button></div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="pk-p-save">Salva</button></div></form>`;
+}
+dlg.addEventListener("input", (e) => { if (pkPeople && e.target.dataset.pkP) pkPeople[+e.target.dataset.pkP].name = e.target.value; });
+dlg.addEventListener("close", () => { pkPeople = null; });
+Object.assign(act, {
+  "pk-tab"(b) { pref.pkTab = b.dataset.v; savePref(); renderPokemon(); },
+  "pk-g"(b) { pref.pkG = +b.dataset.v || 0; savePref(); pkMore = 100; renderPokemon(); },
+  "pk-zoom"(b) { // immagine grande sopra tutto (Pokémon: data-id; carta: data-src + data-title): si chiude con «Chiudi», toccandola, con Esc o con Indietro
+    const i = b.dataset.id && pkT().items.find((x) => x.id === b.dataset.id), src = i ? pkImg(i, true) : httpsUrl(b.dataset.src), title = i ? i.n : b.dataset.title || "", z = $("#zoom");
+    if (!src) return;
+    z.innerHTML = `<form class="sheet pk-zoom" method="dialog"><h2>${esc(title)}</h2><button class="pk-zoom-img ${i ? "" : "pc-zoom"}" value="ok" aria-label="Chiudi"><img src="${esc(src)}" alt="${esc(title)}"></button>
+      <div class="actions"><span class="grow"></span><button class="filled" value="ok">Chiudi</button></div></form>`;
+    z.showModal();
+  },
+  "pk-fclear"() { pref.pkF = {}; savePref(); renderPokemon(); },
+  "pk-more"() { pkMore += 200; renderPokemon(); },
+  "pk-new"() { pkDialog(null); },
+  "pk-edit"(b) { pkDialog(tr().items.find((x) => x.id === b.dataset.id)); },
+  "pk-save"(b) {
+    const t = tr(), n = $("#pk-n").value.trim(), v = {}, old = b.dataset.id && t.items.find((x) => x.id === b.dataset.id);
+    if (!n) return ask("Scrivi il nome.", { cancel: null });
+    const m = old ? null : pkMatch(n); // numero e generazione: dal Pokédex per i nuovi, fissi per quelli già in elenco
+    if (!old && pkFind(n) && t.items.some((x) => x.dex === pkFind(n)[0] && pkKey(x.n) === pkKey(n))) return ask(`${n} c'è già nell'elenco.`, { cancel: null });
+    for (const x of dlg.querySelectorAll(".pk-v")) { const y = pkVal(x.value); if (Number.isNaN(y)) return ask(`Il voto di ${t.people.find((p) => p.id === x.dataset.p)?.name} dev'essere un numero da 0 a 10.`, { cancel: null }); if (y != null) v[x.dataset.p] = y; }
+    const keep = old ? Object.fromEntries(Object.entries(old.v || {}).filter(([k]) => !t.people.some((p) => p.id === k))) : {}; // voti di amici tolti: restano
+    const o = { n, ...(old ? {} : m ? { dex: m[0], g: Math.min(pkGenOf(m[0]), PK_GEN.length) } : { dex: 0, g: 0 }), v: { ...keep, ...v }, u: Date.now() };
+    if (old) Object.assign(old, o); else { t.items.push({ id: uid(), o: Math.max(0, ...t.items.map((x) => x.o || 0)) + 1, ...o }); pkQ = ""; }
+    persist(); dlg.close(); renderPokemon(); toast(old ? "Salvato ✓" : "Aggiunto ✓");
+  },
+  async "pk-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (pkFixed(t, i)) return ask(`${i.n} è nel Pokédex e resta nell'elenco: puoi solo cancellarne i voti.`, { cancel: null });
+    if (!(await ask(`Togliere "${i.n}" e i suoi voti?`, { ok: "Togli" }))) return;
+    todoDel(t, [i.id]); persist(); dlg.close(); renderPokemon();
+  },
+  "pk-people"() { pkPeople = tr().people.map((p) => ({ ...p })); renderPkPeople(); dlg.showModal(); },
+  "pk-p-add"() { pkPeople.push({ id: uid(), name: "" }); renderPkPeople(); dlg.querySelector(`[data-pk-p="${pkPeople.length - 1}"]`)?.focus(); },
+  async "pk-p-del"(b) {
+    const k = +b.dataset.i, p = pkPeople[k];
+    if (p.name.trim() && !(await ask(`Togliere ${p.name.trim()}? I suoi voti non si vedranno più.`, { ok: "Togli" }))) return;
+    pkPeople.splice(k, 1); renderPkPeople();
+  },
+  "pk-p-save"() {
+    const t = tr(), l = pkPeople.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name);
+    if (new Set(l.map((p) => p.name.toLowerCase())).size < l.length) return ask("Ci sono due amici con lo stesso nome.", { cancel: null });
+    t.people = l; t.peopleU = Date.now(); persist(); dlg.close(); renderPokemon(); toast("Salvato ✓");
+  },
+});
+
+/* ---------- Carte Pokémon: la carta preferita di ogni amico per ogni Pokémon (tracker type "pkcarte", id "pkcarte") ----------
+   Pokémon e amici sono quelli della sezione Pokémon (pkT()). items: {id: "c-<id del Pokémon>", pk: id del Pokémon, c: {id amico: {img, tid?, n?, set?}}, u}.
+   Carte da TCGdex (api.tcgdex.net, gratis, senza chiave, aperta: carte per numero del Pokédex, set in ordine di uscita) oppure link di un'immagine.
+   Storico: importa-pokemon.py (foglio "carte": =image("link") per amico). */
+const pkT = () => db.trackers.find((x) => x.type === "pokemon"), pcT = () => db.trackers.find((x) => x.type === "pkcarte");
+const TCG = "https://api.tcgdex.net/v2/en";
+let pcQ = "", pcMore = 60, pcDraft = null; // ricerca, quanti in elenco, bozza della finestra
+const pcCards = new Map(); // carte di TCGdex per Pokémon (per sessione)
+let pcSets = (() => { try { return JSON.parse(localStorage.getItem("fulltrak-tcgsets")) || null; } catch { return null; } })(); // {t, l: [[id, nome]]} in ordine di uscita
+const pcOf = (t, pk) => t.items.find((x) => x.pk === pk);
+const pcImg = (c) => httpsUrl(c?.img) || "";
+async function pcSetsLoad() {
+  if (pcSets && Date.now() - pcSets.t < 7 * 864e5) return pcSets.l;
+  const r = await fetch(TCG + "/sets"); if (!r.ok) throw new Error("TCGdex: " + r.status);
+  pcSets = { t: Date.now(), l: (await r.json()).map((s) => [s.id, s.name]) }; localStorage.setItem("fulltrak-tcgsets", JSON.stringify(pcSets)); return pcSets.l;
+}
+// Tutte le carte di un Pokémon (per numero del Pokédex, o per nome se non ce l'ha), dalla più nuova; senza immagine non si possono scegliere
+async function pcLoad(p) {
+  const k = p.dex ? "d" + p.dex : "n" + p.n;
+  if (!pcCards.has(k)) {
+    const [sets, r] = await Promise.all([pcSetsLoad(), fetch(TCG + "/cards?" + (p.dex ? "dexId=eq:" + p.dex : "name=" + encodeURIComponent(p.n.split(" ")[0])))]);
+    if (!r.ok) throw new Error("TCGdex: " + r.status);
+    const pos = new Map(sets.map(([id], i) => [id, i])), name = new Map(sets);
+    pcCards.set(k, (await r.json()).filter((c) => c.image).map((c) => { const set = c.id.slice(0, c.id.length - String(c.localId).length - 1);
+      return { tid: c.id, n: c.name, set: name.get(set) || set, num: c.localId, img: c.image + "/high.webp", lo: c.image + "/low.webp", o: pos.get(set) ?? -1, pocket: c.image.includes("/tcgp/") }; }).sort((a, b) => b.o - a.o));
+  }
+  return pcCards.get(k);
+}
+function pcBody() { // scheda «🃏 Carte» della sezione Pokémon
+  const t = pcT(), P = pkT();
+  const g = pref.pcG || 0, q = pcQ.trim().toLowerCase(), f = P.people.some((p) => p.id === (pref.pcF || "").slice(2)) ? pref.pcF : "";
+  const has = (p, i) => !!pcImg(pcOf(t, p.id)?.c?.[i]);
+  const l = P.items.filter((p) => (!g || p.g === g) && (!q || p.n.toLowerCase().includes(q)) && (!f || has(p, f.slice(2)) === (f[0] === "y")))
+    .sort((a, b) => (a.o || 1e9) - (b.o || 1e9));
+  const cnt = (id) => t.items.filter((i) => P.items.some((p) => p.id === i.pk) && pcImg(i.c?.[id])).length;
+  const gs = [0, ...new Set(P.items.map((i) => i.g).filter(Boolean))].sort((a, b) => a - b);
+  return `<form class="todo-add" autocomplete="off" onsubmit="return false"><input id="pc-q" class="search" type="search" placeholder="Cerca un Pokémon…" aria-label="Cerca un Pokémon" value="${esc(pcQ)}">
+      <select id="pc-f" class="num" aria-label="Amico"><option value="">Tutti</option>${P.people.flatMap((p) => [["y:" + p.id, `Con la carta di ${p.name} (${cnt(p.id)})`], ["n:" + p.id, `Senza la carta di ${p.name}`]])
+        .map(([v, n]) => `<option value="${esc(v)}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></form>
+    <div class="fchips" role="group" aria-label="Generazione">${gs.map((k) => `<button type="button" class="fchip ${g === k ? "on" : ""}" aria-pressed="${g === k}" data-act="pc-g" data-v="${k}">${k ? k + "ª gen." : "Tutte"}</button>`).join("")}</div>
+    <p class="sub">${l.length} Pokémon</p>
+    <ol class="pays pc-list">${l.slice(0, pcMore).map((p) => { const c = pcOf(t, p.id)?.c || {}, who = P.people.filter((x) => pcImg(c[x.id]));
+      return `<li><button type="button" class="pay pc-row" data-act="pc-edit" data-id="${esc(p.id)}">${pkPic(p)}<span class="pay-w"><b>${esc(p.n)}</b>
+        ${who.length ? `<span class="pc-cards">${who.map((x) => `<span class="pc-card" data-act="pk-zoom" data-src="${esc(c[x.id].img)}" data-title="${esc(`${p.n} · ${x.name}`)}"><img src="${esc(pcImg(c[x.id]))}" alt="" loading="lazy"><small>${esc(x.name)}</small></span>`).join("")}</span>`
+        : `<small>Nessuna carta scelta</small>`}</span></button></li>`; }).join("") || `<li class="sub">Nessun Pokémon.</li>`}</ol>
+    ${l.length > pcMore ? `<p><button type="button" class="tonal" data-act="pc-more">Mostra altri (${l.length - pcMore})</button></p>` : ""}`;
+}
+app.addEventListener("input", (e) => { if (e.target.id === "pc-q") { pcQ = e.target.value; pcMore = 60; renderPokemon(); } });
+app.addEventListener("change", (e) => { if (e.target.id === "pc-f") { pref.pcF = e.target.value; savePref(); pcMore = 60; renderPokemon(); } });
+// Finestra del Pokémon: una carta per amico; «Scegli» apre le carte di TCGdex (o un link). Si salva solo con «Salva».
+function renderPcDialog() {
+  const d = pcDraft, P = pkT(), p = P.items.find((x) => x.id === d.pk);
+  if (d.pick) {
+    const who = P.people.find((x) => x.id === d.pick)?.name || "", kind = pref.pcKind || "", all = Array.isArray(d.cards) ? d.cards : [];
+    const cards = all.filter((c) => !kind || c.pocket === (kind === "pocket")), seg = (k, n) => `<button type="button" class="${kind === k ? "on" : ""}" data-act="pc-kind" data-v="${k}">${n}</button>`;
+    const grid = d.cards === null ? `<p class="sub">Carico le carte da TCGdex…</p>` : d.cards === "err" ? `<p class="sub">Non riesco a leggere le carte da TCGdex (serve internet). Puoi incollare il link di un'immagine qui sotto.</p>`
+      : cards.length ? `<div class="pc-grid">${cards.map((c) => `<button type="button" class="pc-pick ${d.c[d.pick]?.tid === c.tid ? "on" : ""}" data-act="pc-take" data-k="${all.indexOf(c)}" title="${esc(`${c.n} · ${c.set} ${c.num}`)}">
+          <img src="${esc(c.lo)}" alt="${esc(c.n)}" loading="lazy"><small>${c.pocket ? "<b>Pocket</b> · " : ""}${esc(c.set)} · ${esc(c.num)}</small></button>`).join("")}</div>` : all.length ? `<p class="sub">Nessuna carta di questo tipo.</p>` : `<p class="sub">TCGdex non ha carte per questo Pokémon: incolla il link di un'immagine qui sotto.</p>`;
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Carta di ${esc(who)} · ${esc(p.n)}</h2>
+      ${all.length ? `<div class="seg pc-kind">${seg("", "Tutte")}${seg("tcg", "Carte fisiche")}${seg("pocket", "Pocket")}</div><p class="sub">${cards.length} carte, dalla più nuova. Tocca quella preferita.</p>` : ""}${grid}
+      <label class="f"><span>Oppure il link di un'immagine (https://…)</span><span class="ml-r"><input id="pc-url" class="num" inputmode="url" placeholder="https://…" autocomplete="off"><button type="button" class="tonal small" data-act="pc-url">Usa</button></span></label>
+      <div class="actions"><button type="button" class="text" data-act="pc-back">← Indietro</button><span class="grow"></span></div></form>`;
+    return;
+  }
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${esc(p.n)}</h2><p class="sub">La carta preferita di ognuno.</p>
+    <div class="pc-slots">${P.people.map((x) => { const c = d.c[x.id];
+      return `<div class="pc-slot"><b>${esc(x.name)}</b>${pcImg(c) ? `<button type="button" class="pc-big" data-act="pk-zoom" data-src="${esc(c.img)}" data-title="${esc(`${p.n} · ${x.name}`)}"><img src="${esc(pcImg(c))}" alt=""></button>
+<small>${c.set ? `${c.img.includes("/tcgp/") ? "Pocket · " : ""}${esc(c.set)}${c.num ? " · " + esc(c.num) : ""}` : "&nbsp;"}</small>` : `<span class="pc-none">Nessuna</span><small>&nbsp;</small>`}
+        <span class="pc-sb"><button type="button" class="tonal small" data-act="pc-choose" data-p="${esc(x.id)}">${pcImg(c) ? "Cambia" : "Scegli"}</button>${pcImg(c) ? `<button type="button" class="x" data-act="pc-clear" data-p="${esc(x.id)}" aria-label="Togli la carta di ${esc(x.name)}">×</button>` : ""}</span></div>`; }).join("")}</div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="pc-save">Salva</button></div></form>`;
+}
+Object.assign(act, {
+  "pc-g"(b) { pref.pcG = +b.dataset.v || 0; savePref(); pcMore = 60; renderPokemon(); },
+  "pc-more"() { pcMore += 120; renderPokemon(); },
+  "pc-edit"(b) { const i = pcOf(pcT(), b.dataset.id); pcDraft = { pk: b.dataset.id, c: { ...(i?.c || {}) }, pick: null, cards: null }; renderPcDialog(); dlg.showModal(); },
+  async "pc-choose"(b) {
+    const d = pcDraft, p = pkT().items.find((x) => x.id === d.pk); d.pick = b.dataset.p; d.cards = null; renderPcDialog(); dlg.scrollTop = 0;
+    try { const l = await pcLoad(p); if (pcDraft === d && d.pick) { d.cards = l; renderPcDialog(); } } catch { if (pcDraft === d && d.pick) { d.cards = "err"; renderPcDialog(); } }
+  },
+  "pc-take"(b) { const d = pcDraft, c = d.cards[+b.dataset.k]; d.c[d.pick] = { img: c.img, tid: c.tid, n: c.n, set: c.set, num: c.num }; d.pick = null; dlg.dataset.dirty = "1"; renderPcDialog(); },
+  "pc-url"() {
+    const v = $("#pc-url").value.trim(), u = httpsUrl(/^http:\/\//i.test(v) ? "https://" + v.slice(7) : v);
+    if (!u) return ask("Incolla il link di un'immagine che inizia con https://.", { cancel: null });
+    pcDraft.c[pcDraft.pick] = { img: u }; pcDraft.pick = null; dlg.dataset.dirty = "1"; renderPcDialog();
+  },
+  "pc-kind"(b) { pref.pcKind = b.dataset.v; savePref(); renderPcDialog(); },
+  "pc-back"() { pcDraft.pick = null; renderPcDialog(); },
+  async "pc-clear"(b) {
+    const n = pkT().people.find((x) => x.id === b.dataset.p)?.name;
+    if (!(await ask(`Togliere la carta di ${n}? (Si toglie davvero solo con «Salva».)`, { ok: "Togli" }))) return;
+    delete pcDraft.c[b.dataset.p]; dlg.dataset.dirty = "1"; renderPcDialog();
+  },
+  "pc-save"() {
+    const t = pcT(), d = pcDraft, i = pcOf(t, d.pk), c = Object.fromEntries(Object.entries(d.c).filter(([, x]) => pcImg(x)));
+    if (i) Object.assign(i, { c, u: Date.now() }); else t.items.push({ id: "c-" + d.pk, pk: d.pk, c, u: Date.now() });
+    persist(); dlg.close(); renderPokemon(); toast("Salvato ✓");
+  },
+});
+dlg.addEventListener("close", () => { pcDraft = null; });
+
+/* ---------- Stadi: le mie valutazioni degli stadi visitati (tracker type "stadi", id "stadi"; 1.14) ----------
+   Tutto configurabile: groups [{id, name}] e crit [{id, name, g: id gruppo}] (blocco unico con critU, finestra «Voci»).
+   items: {id, n, team, city, country, d: "AAAA-MM-GG", img?, v: {crit: voto 0–10}, c: {crit: commento}, tot: voto totale (scritto da te, come nel documento) | null, note, u}.
+   Storico: importa-stadi.py (stadi.docx). */
+let stQ = "", stDraft = null, stVoci = null; // ricerca, bozza della finestra dello stadio, bozza della finestra «Voci»
+const stDate = (d) => (d ? d.split("-").reverse().join("/") : "");
+const stCrit = (t) => t.crit.filter((c) => t.groups.some((g) => g.id === c.g)); // voci di un gruppo che esiste
+const stMean = (t, i, g) => pkMean(stCrit(t).filter((c) => !g || c.g === g).map((c) => i.v?.[c.id]).filter(Number.isFinite)); // media delle voci (di un gruppo)
+const stTot = (t, i) => (Number.isFinite(i.tot) ? i.tot : stMean(t, i)); // senza totale scritto: la media
+const stImg = (i) => httpsUrl(i.img) || "";
+function stadiCard(t) {
+  const l = [...t.items].sort((a, b) => (stTot(t, b) ?? -1) - (stTot(t, a) ?? -1)), ph = l.filter(stImg).slice(0, 4);
+  return `<span class="card-covers">${ph.map((i) => `<img src="${esc(stImg(i))}" alt="" loading="lazy">`).join("") || tile("#2e7d32", "🏟️", t.items.length, "Stadi")}</span>
+    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} stadi${l[0] ? " · il migliore: " + esc(l[0].n) : ""}</span>`;
+}
+function renderStadi() {
+  const t = tr(), tab = pref.stTab === "stat" ? "stat" : "list";
+  if (!$("#stin")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header><main class="wrap"><div id="stin"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="st-tab" data-v="${k}">${l}</button>`;
+  const C = stCrit(t), row = (i, v, sub) => `<li><button type="button" class="pay st-row" data-act="st-edit" data-id="${esc(i.id)}">
+      <span class="st-img">${stImg(i) ? `<img src="${esc(stImg(i))}" alt="" loading="lazy">` : "🏟️"}</span>
+      <span class="pay-w"><b>${esc(i.n)}</b><small>${esc(sub ?? [i.team, i.city, i.country, stDate(i.d)].filter(Boolean).join(" · "))}</small>
+      ${sub == null ? `<span class="pk-votes">${t.groups.map((g) => [g, stMean(t, i, g.id)]).filter(([, m]) => m != null).map(([g, m]) => `<span>${esc(g.name)} <b>${pkNum(m)}</b></span>`).join("")}</span>` : ""}</span>
+      <span class="pk-avg ${pkCls(v)}" title="${Number.isFinite(i.tot) || sub != null ? "Voto" : "Media delle voci (manca il totale)"}">${pkNum(v)}${v != null && !Number.isFinite(i.tot) && sub == null ? "<small>≈</small>" : ""}</span></button></li>`;
+  let body;
+  if (tab === "list") {
+    const s = ["tot", "avg", "az", "new", "old"].includes(pref.stSort) || C.some((c) => "c:" + c.id === pref.stSort) ? pref.stSort : "tot", q = stQ.trim().toLowerCase();
+    const key = { tot: (i) => -(stTot(t, i) ?? -99), avg: (i) => -(stMean(t, i) ?? -99), az: () => 0, new: (i) => -(Date.parse(i.d) || 0), old: (i) => Date.parse(i.d) || 9e15 }[s] || ((i) => -(i.v?.[s.slice(2)] ?? -99));
+    const l = t.items.filter((i) => !q || [i.n, i.team, i.city, i.country].join(" ").toLowerCase().includes(q)).sort((a, b) => key(a) - key(b) || a.n.localeCompare(b.n, "it"));
+    const opts = [["tot", "Voto più alto"], ["avg", "Media delle voci"], ["az", "Nome A → Z"], ["new", "Visitati di recente"], ["old", "Visitati per primi"], ...C.map((c) => ["c:" + c.id, c.name])];
+    body = `<form class="todo-add" autocomplete="off" onsubmit="return false"><input id="st-q" class="search" type="search" placeholder="Cerca uno stadio, una squadra, una città…" aria-label="Cerca" value="${esc(stQ)}">
+        <select id="st-sort" class="num" aria-label="Ordina">${opts.map(([k, n]) => `<option value="${esc(k)}" ${s === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <button type="button" class="filled" data-act="st-new">+ Nuovo</button><button type="button" class="tonal" data-act="st-voci">Voci</button></form>
+      <p class="sub">${l.length} stadi</p>
+      <ol class="pays">${l.map((i) => row(i, s.startsWith("c:") ? i.v?.[s.slice(2)] ?? null : s === "avg" ? stMean(t, i) : stTot(t, i))).join("") || `<li class="sub">${q ? "Nessuno stadio con questo nome." : "Nessuno stadio: aggiungine uno con «+ Nuovo»."}</li>`}</ol>`;
+  } else {
+    const L = t.items, avg = (f) => pkMean(L.map(f).filter(Number.isFinite)), best = (f, dir) => L.filter((i) => Number.isFinite(f(i))).sort((a, b) => dir * (f(b) - f(a)))[0];
+    const cnt = (f) => Object.entries(L.reduce((o, i) => { const k = f(i); if (k) o[k] = (o[k] || 0) + 1; return o; }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "it"));
+    const chips = (l) => l.length ? `<div class="pk-votes st-cnt">${l.map(([k, n]) => `<span>${esc(k)} <b>${n}</b></span>`).join("")}</div>` : `<p class="sub">–</p>`;
+    body = !L.length ? `<p class="sub">Ancora nessuno stadio.</p>` : `<p class="sub">${L.length} stadi · voto medio ${pkNum(avg((i) => stTot(t, i)), 2)}</p>
+      <h3 class="td-cat">Classifica</h3><ol class="pays st-rank">${[...L].sort((a, b) => (stTot(t, b) ?? -99) - (stTot(t, a) ?? -99)).map((i) => row(i, stTot(t, i))).join("")}</ol>
+      <h3 class="td-cat">Voce per voce</h3>
+      <div class="pk-tab-w"><table class="pk-tab st-tab"><thead><tr><th>Voce</th><th>Media</th><th>Il migliore</th><th>Il peggiore</th></tr></thead><tbody>
+        ${t.groups.map((g) => { const cs = C.filter((c) => c.g === g.id); if (!cs.length) return "";
+          const gm = (i) => stMean(t, i, g.id), gb = best(gm, 1), gw = best(gm, -1);
+          return `<tr class="tot"><th>${esc(g.name)}</th><td>${pkNum(avg(gm), 2)}</td><td>${gb ? esc(gb.n) + " · " + pkNum(gm(gb)) : "–"}</td><td>${gw ? esc(gw.n) + " · " + pkNum(gm(gw)) : "–"}</td></tr>` +
+            cs.map((c) => { const f = (i) => i.v?.[c.id], b = best(f, 1), w = best(f, -1);
+              return `<tr><th>${esc(c.name)}</th><td>${pkNum(avg(f), 2)}</td><td>${b ? esc(b.n) + " · " + pkNum(f(b)) : "–"}</td><td>${w ? esc(w.n) + " · " + pkNum(f(w)) : "–"}</td></tr>`; }).join(""); }).join("")}
+      </tbody></table></div>
+      <h3 class="td-cat">Paesi</h3>${chips(cnt((i) => i.country))}
+      <h3 class="td-cat">Città</h3>${chips(cnt((i) => i.city))}
+      <h3 class="td-cat">Visite per anno</h3>${chips(cnt((i) => i.d?.slice(0, 4)).sort((a, b) => b[0] - a[0]))}`;
+  }
+  const ae = document.activeElement, f = ae?.id === "st-q" ? ae.selectionStart : null;
+  $("#stin").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("list", "🏟️ Stadi")}${tabBtn("stat", "📊 Statistiche")}</div>${body}`;
+  if (f != null) { const q = $("#st-q"); q.focus(); q.setSelectionRange(f, f); }
+}
+app.addEventListener("input", (e) => { if (e.target.id === "st-q") { stQ = e.target.value; renderStadi(); } });
+app.addEventListener("change", (e) => { if (e.target.id === "st-sort") { pref.stSort = e.target.value; savePref(); renderStadi(); } });
+function stDialog(i) {
+  const t = tr(), C = stCrit(t), val = (x) => (Number.isFinite(x) ? esc(pkNum(x, 1).replace(",0", "")) : "");
+  const fld = (k, label, ph = "") => `<label class="f"><span>${label}</span><input data-st="${k}" value="${esc(i?.[k] || "")}" placeholder="${ph}" autocomplete="off"></label>`;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${i ? esc(i.n) : "Nuovo stadio"}</h2>
+    ${i && stImg(i) ? `<img class="st-big" src="${esc(stImg(i))}" alt="" data-act="pk-zoom" data-src="${esc(stImg(i))}" data-title="${esc(i.n)}" title="Ingrandisci">` : ""}
+    ${fld("n", "Nome")}<div class="st-2">${fld("team", "Squadra")}${fld("city", "Città")}${fld("country", "Paese")}
+    <label class="f"><span>Visitato il</span><input type="date" data-st="d" value="${esc(i?.d || "")}"></label></div>
+    ${fld("img", "Foto (link https://…)", "https://…")}
+    ${t.groups.map((g) => { const cs = C.filter((c) => c.g === g.id); return cs.length ? `<h3 class="td-cat">${esc(g.name)}</h3>${cs.map((c) => `<div class="st-v">
+      <label class="f"><span>${esc(c.name)}</span><input class="pk-v" data-v="${esc(c.id)}" inputmode="decimal" value="${val(i?.v?.[c.id])}" placeholder="0–10" autocomplete="off"></label>
+      <label class="f"><span>Commento</span><textarea data-c="${esc(c.id)}" rows="2">${esc(i?.c?.[c.id] || "")}</textarea></label></div>`).join("")}` : ""; }).join("")}
+    <h3 class="td-cat">Totale</h3><div class="st-v"><label class="f"><span>Voto totale</span><input class="pk-v" data-st="tot" inputmode="decimal" value="${val(i?.tot)}" placeholder="0–10" autocomplete="off"></label>
+      <label class="f"><span>Note</span><textarea data-st="note" rows="2">${esc(i?.note || "")}</textarea></label></div>
+    <div class="actions">${i ? `<button type="button" class="text danger" data-act="st-del" data-id="${esc(i.id)}">Elimina</button>` : ""}<span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="st-save" data-id="${esc(i?.id || "")}">Salva</button></div></form>`;
+  dlg.showModal();
+}
+function renderStVoci() {
+  const d = stVoci;
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Voci</h2><p class="sub">I gruppi e le voci da votare. Togliendo una voce i suoi voti non si vedono più.</p>
+    ${d.groups.map((g, gi) => `<div class="st-grp"><div class="ml-r"><input class="num" data-sv="g.${gi}" value="${esc(g.name)}" placeholder="Nome del gruppo" aria-label="Nome del gruppo ${gi + 1}" autocomplete="off">
+        <button type="button" class="x" data-act="st-v-up" data-k="g.${gi}" aria-label="Sposta su ${esc(g.name)}" ${gi ? "" : "disabled"}>↑</button>
+        <button type="button" class="x" data-act="st-v-del" data-k="g.${gi}" aria-label="Togli il gruppo ${esc(g.name)}">×</button></div>
+      ${d.crit.map((c, ci) => [c, ci]).filter(([c]) => c.g === g.id).map(([c, ci], k) => `<div class="ml-r st-ci"><input class="num" data-sv="c.${ci}" value="${esc(c.name)}" placeholder="Nome della voce" aria-label="Voce ${k + 1} di ${esc(g.name)}" autocomplete="off">
+        <button type="button" class="x" data-act="st-v-up" data-k="c.${ci}" aria-label="Sposta su ${esc(c.name)}" ${k ? "" : "disabled"}>↑</button>
+        <button type="button" class="x" data-act="st-v-del" data-k="c.${ci}" aria-label="Togli ${esc(c.name)}">×</button></div>`).join("")}
+      <div class="st-ci"><button type="button" class="tonal small" data-act="st-v-add" data-g="${esc(g.id)}">+ Voce</button></div></div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="st-v-addg">+ Gruppo</button></div>
+    <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="st-v-save">Salva</button></div></form>`;
+}
+dlg.addEventListener("input", (e) => { const k = e.target.dataset.sv; if (stVoci && k) { const [w, n] = k.split("."); stVoci[w === "g" ? "groups" : "crit"][+n].name = e.target.value; } });
+dlg.addEventListener("close", () => { stVoci = null; });
+Object.assign(act, {
+  "st-tab"(b) { pref.stTab = b.dataset.v; savePref(); renderStadi(); },
+  "st-new"() { stDialog(null); },
+  "st-edit"(b) { stDialog(tr().items.find((x) => x.id === b.dataset.id)); },
+  "st-save"(b) {
+    const t = tr(), old = b.dataset.id && t.items.find((x) => x.id === b.dataset.id), g = (k) => dlg.querySelector(`[data-st="${k}"]`).value.trim();
+    const o = { n: g("n"), team: g("team"), city: g("city"), country: g("country"), d: g("d"), img: "", note: g("note"), v: {}, c: {} };
+    if (!o.n) return ask("Scrivi il nome dello stadio.", { cancel: null });
+    if (g("img")) { o.img = httpsUrl(g("img")); if (!o.img) return ask("Il link della foto deve iniziare con https://.", { cancel: null }); }
+    if (t.items.some((x) => x !== old && x.n.toLowerCase() === o.n.toLowerCase())) return ask(`${o.n} c'è già.`, { cancel: null });
+    for (const x of dlg.querySelectorAll("[data-v]")) { const y = pkVal(x.value); if (Number.isNaN(y)) return ask(`Il voto di «${t.crit.find((c) => c.id === x.dataset.v)?.name}» dev'essere un numero da 0 a 10.`, { cancel: null }); if (y != null) o.v[x.dataset.v] = y; }
+    for (const x of dlg.querySelectorAll("[data-c]")) if (x.value.trim()) o.c[x.dataset.c] = x.value.trim();
+    o.tot = pkVal(g("tot")); if (Number.isNaN(o.tot)) return ask("Il voto totale dev'essere un numero da 0 a 10.", { cancel: null });
+    if (old) { // voti e commenti di voci tolte: restano
+      const gone = (k) => !t.crit.some((c) => c.id === k);
+      for (const w of ["v", "c"]) for (const [k, x] of Object.entries(old[w] || {})) if (gone(k)) o[w][k] = x;
+      Object.assign(old, o, { u: Date.now() });
+    } else t.items.push({ id: uid(), ...o, u: Date.now() });
+    persist(); dlg.close(); renderStadi(); toast("Salvato ✓");
+  },
+  async "st-del"(b) {
+    const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
+    if (!(await ask(`Eliminare ${i.n} con tutti i suoi voti?`, { ok: "Elimina" }))) return;
+    t.items = t.items.filter((x) => x !== i); t.deleted[i.id] = Date.now(); persist(); dlg.close(); renderStadi();
+  },
+  "st-voci"() { const t = tr(); stVoci = { groups: t.groups.map((g) => ({ ...g })), crit: t.crit.map((c) => ({ ...c })) }; renderStVoci(); dlg.showModal(); },
+  "st-v-add"(b) { stVoci.crit.push({ id: uid(), name: "", g: b.dataset.g }); dlg.dataset.dirty = "1"; renderStVoci(); dlg.querySelector(`[data-sv="c.${stVoci.crit.length - 1}"]`)?.focus(); },
+  "st-v-addg"() { stVoci.groups.push({ id: uid(), name: "" }); dlg.dataset.dirty = "1"; renderStVoci(); dlg.querySelector(`[data-sv="g.${stVoci.groups.length - 1}"]`)?.focus(); },
+  "st-v-up"(b) {
+    const [w, n] = b.dataset.k.split("."), l = stVoci[w === "g" ? "groups" : "crit"], k = +n;
+    const j = w === "g" ? k - 1 : l.map((c, x) => [c, x]).filter(([c, x]) => x < k && c.g === l[k].g).pop()?.[1]; // la voce sopra dello stesso gruppo
+    if (j == null || j < 0) return; [l[j], l[k]] = [l[k], l[j]]; dlg.dataset.dirty = "1"; renderStVoci();
+  },
+  async "st-v-del"(b) {
+    const [w, n] = b.dataset.k.split("."), x = stVoci[w === "g" ? "groups" : "crit"][+n], nm = x.name.trim();
+    if (w === "g" && !(await ask(`Togliere il gruppo ${nm || "senza nome"} con tutte le sue voci? I loro voti non si vedranno più.`, { ok: "Togli" }))) return;
+    if (w === "c" && nm && !(await ask(`Togliere la voce ${nm}? I suoi voti non si vedranno più.`, { ok: "Togli" }))) return;
+    if (w === "g") { stVoci.groups.splice(+n, 1); stVoci.crit = stVoci.crit.filter((c) => c.g !== x.id); } else stVoci.crit.splice(+n, 1);
+    dlg.dataset.dirty = "1"; renderStVoci();
+  },
+  "st-v-save"() {
+    const t = tr(), groups = stVoci.groups.map((g) => ({ ...g, name: g.name.trim() })), crit = stVoci.crit.map((c) => ({ ...c, name: c.name.trim() })).filter((c) => c.name);
+    if (groups.some((g) => !g.name)) return ask("Dai un nome a ogni gruppo.", { cancel: null });
+    t.groups = groups; t.crit = crit.filter((c) => groups.some((g) => g.id === c.g)); t.critU = Date.now(); persist(); dlg.close(); renderStadi(); toast("Salvato ✓");
+  },
+});
+
 /* ---------- Partite: le partite di calcio viste (tracker type "partite", id "partite") ----------
    Dati da ESPN (site.api.espn.com: pubblico, senza chiave, non ufficiale, può cambiare). Segnando una partita se ne salvano subito risultato,
    chi è sceso in campo ed eventi (gol, rigori, espulsioni): le statistiche restano anche se ESPN cambia. Niente stadi (chiesto il 20/12/2026).
@@ -2015,6 +2501,18 @@ function paDetail(it, d) {
   it.ok = paPlayed(it); // non finita: si riprende alla prossima apertura, finché non c'è il risultato
   return it;
 }
+// Ridisegno per dati arrivati da ESPN (ricerca, dettagli): mai mentre si usa una tendina, se no si richiude sotto il dito
+// (Progetti, 20/12/2026); si ridisegna appena la tendina non è più in uso. Le scelte dell'utente chiamano renderPartite.
+let paLate = false;
+function paRefresh() {
+  if (tr()?.type !== "partite") return;
+  const ae = document.activeElement;
+  if (ae?.tagName === "SELECT" && $("#pain")?.contains(ae)) {
+    if (!paLate) { paLate = true; setTimeout(() => { paLate = false; paRefresh(); }, 500); } // si ricontrolla finché la tendina è in uso
+    return;
+  }
+  renderPartite();
+}
 let paFilling = false;
 const paTried = new Set(); // non finite già chieste in questa sessione (se no si richiederebbero a ogni ridisegno)
 const paTodo = (t) => t.items.filter((i) => !i.ok && i.date <= ymd() && !paTried.has(i.id)); // quelle future si aspettano
@@ -2025,7 +2523,7 @@ async function paFill() { // partite senza dettagli (ESPN non rispondeva, o inse
   try {
     for (const it of paTodo(t)) {
       try { paTried.add(it.id); paDetail(it, await paGet(`${ESPN}/${it.lg || "all"}/summary?event=${it.eid}`)); it.u = Date.now(); persist(); } catch { break; } // senza rete: si riprova la prossima volta
-      if (tr()?.type === "partite") renderPartite();
+      paRefresh();
     }
   } finally { paFilling = false; }
 }
@@ -2157,12 +2655,12 @@ async function paLoad() { // cerca le partite (della giornata o della squadra) e
           if (ys == null || it.ss === paYear(ys)) paRes.list.push(it); // le nazionali ignorano la stagione: si filtra qui
         }
         paRes.list.sort((x, z) => (x.date < z.date ? 1 : -1)); paRes.y = y;
-        if (tr()?.type === "partite") renderPartite();
+        paRefresh();
       }
       paRes.busy = false;
     }
   } catch { if (paRes.key === key) paRes = { key, list: [], cal: [], err: true }; }
-  if (tr()?.type === "partite") renderPartite();
+  paRefresh();
 }
 // Ricerca delle squadre per nome (API di ricerca di ESPN, CORS aperto): niente squadre femminili né giovanili
 const paTq = {}, paTr = {}; let paTqT = 0; // testo scritto e risultati per paT1/paT2 (paTr: undefined | "busy" | "err" | [squadre])
@@ -2307,7 +2805,7 @@ Object.assign(act, {
 
 /* ---------- Cibo: Spesa, Dispensa e Menù della dieta (tracker type "cibo", id "cibo") ----------
    items: {id, kind:"spesa", name, u} | {id, kind:"disp", name, cat, st:"ok"|"low"|"out", u}
-          | {id:"m-<giorno 0-6>-<pasto>", kind:"pasto", day, meal, note, ing:[nomi], u}
+          | {id:"m-<giorno 0-6>-<pasto>", kind:"pasto", day, meal, note, ing:[nome | {n, alt?, qty?, unit?, b?}], blocks?:[nomi delle ricette], u}
    cats/catsU = categorie della dispensa (blocco unico, come Cose da fare). Ingredienti ↔ dispensa per nome, senza maiuscole. */
 const MEALS = [["colazione", "Colazione"], ["spuntino", "Spuntino"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"]];
 const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
@@ -2319,7 +2817,14 @@ const inSpesa = (t, name) => cKind(t, "spesa").some((i) => lc(i.name) === lc(nam
 // Un ingrediente "manca" se non è in dispensa o è finito; "low" se sta finendo
 const ingSt = (t, name) => { const d = dispOf(t, name); return !d || d.st === "out" ? "out" : d.st === "low" ? "low" : "ok"; };
 const pastoOf = (t, d, m) => t.items.find((i) => i.id === `m-${d}-${m}`);
-const pastoSt = (t, p) => { const x = (p?.ing || []).map((n) => ingSt(t, n)); return x.includes("out") ? "out" : x.includes("low") ? "low" : ""; };
+// Ingrediente del pasto: nome semplice, oppure {n, alt (= «oppure»: ne basta uno dei due), qty, unit} (Progetti, 20/12/2026)
+const ingO = (x) => (typeof x === "string" ? { n: x } : x || { n: "" });
+const ingSt2 = (t, x) => { const o = ingO(x), a = ingSt(t, o.n), b = o.alt ? ingSt(t, o.alt) : "out"; return a === "ok" || b === "ok" ? "ok" : a === "low" || b === "low" ? "low" : "out"; };
+const ingTxt = (x) => { const o = ingO(x); return [qTxt(o), o.n, o.alt ? "o " + o.alt : ""].filter(Boolean).join(" "); };
+// Ricette del pasto (Progetti, 21/12/2026): ingrediente con b = numero della ricetta (assente = 0), nomi in p.blocks; le versioni di prima vedono un elenco solo
+const pastoBl = (p) => { const bl = (p?.blocks?.length ? p.blocks : [""]).map((name) => ({ name, ing: [] }));
+  for (const x of p?.ing || []) bl[Math.min(bl.length - 1, ingO(x).b || 0)].ing.push(x); return bl; };
+const pastoSt = (t, p) => { const x = (p?.ing || []).map((n) => ingSt2(t, n)); return x.includes("out") ? "out" : x.includes("low") ? "low" : ""; };
 const todayIdx = () => (new Date().getDay() + 6) % 7;
 function ciboCard(t) {
   const sp = cKind(t, "spesa"), d = cKind(t, "disp"), fin = d.filter((i) => i.st !== "ok").length, outN = d.filter((i) => i.st === "out").length;
@@ -2358,7 +2863,7 @@ function renderCibo() {
   } else body = `<div class="menu-days">${DAYS.map((dn, di) => `<section class="menu-day ${di === todayIdx() ? "today" : ""}"><h3 class="td-cat">${dn}${di === todayIdx() ? " <small>(oggi)</small>" : ""}</h3>
       <ol class="pays">${MEALS.map(([k, n]) => { const p = pastoOf(t, di, k), st = pastoSt(t, p); return `<li><button type="button" class="pay meal ${st ? "m-" + st : ""}" data-act="ml-edit" data-d="${di}" data-m="${k}">
         <span class="pay-w"><b>${n}${st ? ` <small class="ml-warn">${st === "out" ? "manca qualcosa" : "qualcosa sta finendo"}</small>` : ""}</b>${p?.note ? `<small class="ml-note">${esc(p.note)}</small>` : ""}${
-        p?.ing?.length ? `<span class="chips">${p.ing.map((x) => `<span class="chip ing-${ingSt(t, x)}">${esc(x)}</span>`).join("")}</span>` : ""}${!p?.note && !p?.ing?.length ? `<small>+ scrivi</small>` : ""}</span></button></li>`; }).join("")}</ol></section>`).join("")}</div>`;
+        p?.ing?.length ? pastoBl(p).map((b, i) => ({ ...b, i })).filter((b) => b.ing.length).map((b, _, a) => `${a.length > 1 || b.name ? `<small class="ml-bn">${esc(b.name || "Ricetta " + (b.i + 1))}</small>` : ""}<span class="chips">${b.ing.map((x) => `<span class="chip ing-${ingSt2(t, x)}">${esc(ingTxt(x))}</span>`).join("")}</span>`).join("") : ""}${!p?.note && !p?.ing?.length ? `<small>+ scrivi</small>` : ""}</span></button></li>`; }).join("")}</ol></section>`).join("")}</div>`;
   $("#cibo").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("spesa", `🛒 Spesa (${sp.length})`)}${tabBtn("disp", `🏠 Dispensa${out ? ` (${out})` : ""}`)}${tabBtn("menu", "📅 Menù")}</div>
     ${body}<datalist id="cibi">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
 }
@@ -2373,26 +2878,39 @@ const qFields = (id, i = {}) => `<input id="${id}-qty" class="num c-qty" inputmo
 const qRead = (id) => { const qty = qNum($(`#${id}-qty`)?.value); return { qty, unit: qty ? $(`#${id}-unit`)?.value || "" : "" }; };
 const qBuy = (d, i) => (!i.qty ? {} : d?.qty && d.st !== "out" && (d.unit || "") === (i.unit || "") ? { qty: Math.round((d.qty + i.qty) * 1000) / 1000, unit: i.unit || "" } : { qty: i.qty, unit: i.unit || "" });
 const cAdd = (t, o) => { const it = { id: uid(), ...o, u: Date.now() }; t.items.push(it); return it; };
-const ingChip = (t, x) => (x.trim() ? `<span class="chip ing-${ingSt(t, x)}">${ingSt(t, x) === "out" ? (dispOf(t, x) ? "finito" : "non in dispensa") : DST[ingSt(t, x)]}</span>` : `<span></span>`);
+const ingChip = (t, o) => { const n = o.n.trim(), a = (o.alt || "").trim(), s = ingSt2(t, { n, alt: a });
+  return n || a ? `<span class="chip ing-${s}">${s !== "out" ? DST[s] : a ? "mancano tutti e due" : dispOf(t, n) ? "finito" : "non in dispensa"}</span>` : `<span></span>`; };
 function renderMeal() {
   const m = mdraft, t = tr();
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${DAYS[m.day]} · ${MEALS.find(([k]) => k === m.meal)[1]}</h2>
     <label class="f"><span>Cosa mangiare</span><textarea id="ml-note" rows="7">${esc(m.note)}</textarea></label>
-    <h3 class="td-cat">Ingredienti</h3>
-    ${m.ing.map((x, i) => `<div class="ml-ing"><input class="num" data-ing="${i}" data-list="cibi" value="${esc(x)}" aria-label="Ingrediente ${i + 1}" placeholder="es. riso basmati" autocomplete="off">
-      ${ingChip(t, x)}
-      <button type="button" class="x" data-act="ml-ing-del" data-i="${i}" aria-label="Togli l'ingrediente">×</button></div>`).join("")}
-    <div><button type="button" class="tonal small" data-act="ml-ing-add">+ Ingrediente</button></div>
+    ${m.bl.map((bk, bi) => `<div class="ml-blk"><div class="ml-r ml-bh"><h3 class="td-cat">${m.bl.length > 1 ? "" : "Ingredienti"}</h3>${m.bl.length > 1 ? `<input class="num" data-bn="${bi}" value="${esc(bk.name)}" placeholder="Ricetta ${bi + 1}" aria-label="Nome della ricetta ${bi + 1}" autocomplete="off">
+      <button type="button" class="x" data-act="ml-bl-del" data-b="${bi}" aria-label="Togli la ricetta ${bi + 1}">×</button>` : ""}</div>
+    ${bk.ing.map((x, i) => { const k = `${bi}.${i}`; return `<div class="ml-ing"><div class="ml-r"><input class="num" data-ing="${k}" data-f="n" data-list="cibi" value="${esc(x.n)}" aria-label="Ingrediente ${i + 1}" placeholder="es. riso basmati" autocomplete="off">
+      ${ingChip(t, x)}<button type="button" class="x" data-act="ml-ing-del" data-i="${k}" aria-label="Togli l'ingrediente">×</button></div>
+      ${x.alt != null ? `<div class="ml-r"><span class="ml-o">oppure</span><input class="num" data-ing="${k}" data-f="alt" data-list="cibi" value="${esc(x.alt)}" aria-label="In alternativa a ingrediente ${i + 1}" placeholder="es. pasta integrale" autocomplete="off">
+        <button type="button" class="x" data-act="ml-alt" data-i="${k}" aria-label="Togli l'alternativa">×</button></div>` : ""}
+      <div class="ml-r"><input class="num c-qty" data-ing="${k}" data-f="qty" inputmode="decimal" value="${esc(x.qty)}" placeholder="Quantità" aria-label="Quantità di ingrediente ${i + 1}" autocomplete="off">
+        <select class="num c-unit" data-ing="${k}" data-f="unit" aria-label="Unità di misura">${CU.map(([k, l]) => `<option value="${k}" ${(x.unit || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        ${x.alt == null ? `<button type="button" class="tonal small" data-act="ml-alt" data-i="${k}" title="Uno dei due deve esserci">+ oppure…</button>` : ""}</div></div>`; }).join("")}
+    <div><button type="button" class="tonal small" data-act="ml-ing-add" data-b="${bi}">+ Ingrediente</button></div></div>`).join("")}
+    <div><button type="button" class="tonal small" data-act="ml-bl-add">+ Altra ricetta</button></div>
     <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button>
       <button type="button" class="filled" data-act="ml-save">Salva</button></div></form>`;
 }
 let mdraft = null;
+const mlIng = (k) => { const [b, i] = k.split(".").map(Number); return mdraft.bl[b].ing[i]; };
 dlg.addEventListener("input", (e) => {
   if (!mdraft) return;
   if (e.target.id === "ml-note") mdraft.note = e.target.value;
-  else if (e.target.dataset.ing) mdraft.ing[+e.target.dataset.ing] = e.target.value;
+  else if (e.target.dataset.ing) mlIng(e.target.dataset.ing)[e.target.dataset.f] = e.target.value;
+  else if (e.target.dataset.bn) mdraft.bl[+e.target.dataset.bn].name = e.target.value;
 });
-dlg.addEventListener("change", (e) => { if (mdraft && e.target.dataset.ing) e.target.nextElementSibling.outerHTML = ingChip(tr(), e.target.value); }); // aggiorna "c'è / finito" accanto
+dlg.addEventListener("change", (e) => { // aggiorna "c'è / finito" accanto (e i select delle unità)
+  if (!mdraft || !e.target.dataset.ing) return;
+  const x = mlIng(e.target.dataset.ing); x[e.target.dataset.f] = e.target.value;
+  if (e.target.dataset.f === "n" || e.target.dataset.f === "alt") e.target.closest(".ml-ing").querySelector(".chip").outerHTML = ingChip(tr(), x);
+});
 app.addEventListener("submit", (e) => {
   if (e.target.id !== "sp-add" && e.target.id !== "dp-add") return;
   e.preventDefault();
@@ -2455,13 +2973,31 @@ Object.assign(act, {
   },
   "ml-edit"(b) {
     const d = +b.dataset.d, m = b.dataset.m, p = pastoOf(tr(), d, m);
-    mdraft = { day: d, meal: m, note: p?.note || "", ing: [...(p?.ing || [])] }; renderMeal(); dlg.showModal();
+    mdraft = { day: d, meal: m, note: p?.note || "", bl: pastoBl(p).map((b) => ({ name: b.name, ing: b.ing.map((x) => { const o = ingO(x); return { n: o.n, alt: o.alt ?? null, qty: o.qty ? o.qty.toLocaleString("it-IT") : "", unit: o.unit || "" }; }) })) };
+    renderMeal(); dlg.showModal();
   },
-  "ml-ing-add"() { mdraft.ing.push(""); renderMeal(); dlg.querySelector(`[data-ing="${mdraft.ing.length - 1}"]`)?.focus(); },
-  "ml-ing-del"(b) { mdraft.ing.splice(+b.dataset.i, 1); renderMeal(); },
+  "ml-alt"(b) { const x = mlIng(b.dataset.i); x.alt = x.alt == null ? "" : null; renderMeal(); if (x.alt != null) dlg.querySelector(`[data-ing="${b.dataset.i}"][data-f="alt"]`)?.focus(); },
+  "ml-ing-add"(b) { const bi = +b.dataset.b, l = mdraft.bl[bi].ing; l.push({ n: "", alt: null, qty: "", unit: "" }); renderMeal(); dlg.querySelector(`[data-ing="${bi}.${l.length - 1}"][data-f="n"]`)?.focus(); },
+  "ml-ing-del"(b) { const [bi, i] = b.dataset.i.split(".").map(Number); mdraft.bl[bi].ing.splice(i, 1); renderMeal(); },
+  "ml-bl-add"() { mdraft.bl.push({ name: "", ing: [{ n: "", alt: null, qty: "", unit: "" }] }); renderMeal(); dlg.querySelector(`[data-bn="${mdraft.bl.length - 1}"]`)?.focus(); },
+  async "ml-bl-del"(b) { const bi = +b.dataset.b, bk = mdraft.bl[bi];
+    if (bk.ing.some((x) => x.n.trim() || (x.alt || "").trim()) && !(await ask(`Togliere ${bk.name.trim() ? `«${bk.name.trim()}»` : `la ricetta ${bi + 1}`} con i suoi ingredienti?`, { ok: "Togli" }))) return;
+    mdraft.bl.splice(bi, 1); renderMeal(); },
   "ml-save"() {
     const t = tr(), id = `m-${mdraft.day}-${mdraft.meal}`, p = t.items.find((x) => x.id === id);
-    const v = { note: mdraft.note.trim(), ing: [...new Set(mdraft.ing.map((x) => x.trim()).filter(Boolean))], u: Date.now() };
+    const ing = [], blocks = [];
+    for (const bk of mdraft.bl) { // ricette vuote e senza nome si tolgono
+      const seen = new Set(), n0 = ing.length;
+      for (const x of bk.ing) { // senza nome ma con l'alternativa: l'alternativa diventa il nome; uguali = uno solo
+      let n = x.n.trim(), alt = (x.alt || "").trim(); if (!n) [n, alt] = [alt, ""];
+      if (!n || seen.has(lc(n))) continue; seen.add(lc(n));
+      const qty = qNum(x.qty), o = { n, ...(alt && lc(alt) !== lc(n) ? { alt } : {}), ...(qty ? { qty, unit: x.unit || "" } : {}) };
+      if (blocks.length) o.b = blocks.length;
+      ing.push(Object.keys(o).length === 1 ? n : o); // solo il nome = testo come prima
+    }
+      if (ing.length > n0 || bk.name.trim()) blocks.push(bk.name.trim());
+    }
+    const v = { note: mdraft.note.trim(), ing, blocks: blocks.length > 1 || blocks[0] ? blocks : [], u: Date.now() };
     if (p) Object.assign(p, v); else t.items.push({ id, kind: "pasto", day: mdraft.day, meal: mdraft.meal, ...v });
     persist(); dlg.close(); renderCibo(); toast("Salvato ✓");
   },
@@ -2660,7 +3196,10 @@ function lbList(t, vc) {
 }
 function libriCard(t) {
   const byCat = [...t.cats, { id: "", name: "Senza collezione", color: "" }].map((x) => [x, t.items.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id).length]).filter(([x, n]) => n || x.id).sort((a, b) => b[1] - a[1]); // in home le collezioni più grandi
-  return `<span class="card-covers">${byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", n, x.name, x.id ? "" : "none")).join("") || tile("", "📚", "", "Vuota", "none")}</span>
+  // in home le copertine degli ultimi libri aggiunti (Progetti, 20/12/2026); senza copertine i riquadri delle collezioni
+  const cov = [...t.items].filter(hasCov).sort((a, b) => (b.added || "").localeCompare(a.added || "") || (b.u || 0) - (a.u || 0)).slice(0, 6);
+  return `<span class="card-covers${cov.length ? " lb-peek" : ""}">${cov.length ? cov.map((i) => coverHtml(i, "mini")).join("") // come nelle schede delle collezioni
+    : byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", n, x.name, x.id ? "" : "none")).join("") || tile("", "📚", "", "Vuota", "none")}</span>
     <span class="card-name">${esc(t.name)}</span>
     <span class="card-sub">${t.items.length} ${t.items.length === 1 ? "elemento" : "elementi"}${t.cats.length ? ` · ${t.cats.length} ${t.cats.length === 1 ? "collezione" : "collezioni"}` : ""}</span>`;
 }
@@ -2969,6 +3508,8 @@ function renderWeek() {
   }
   $("#sync").innerHTML = syncHtml();
   const sl = $("#week .tscroll")?.scrollLeft || 0; // la tabella resta dov'era dopo ogni tocco
+  const ae = document.activeElement; if (ae?.closest?.("#week .wtab tbody td")) wMark({ target: ae });
+  const keep = wLast && (!ae || ae === document.body || !!ae.closest?.("#week .wtab tbody") || wpick.contains(ae));
   const k = view.week, today = ymd(), cur = mondayOf(today), c = weekCalc(t, k) || {}, S = wStats(t);
   const cols = t.voci.map((v) => ({ v, subs: v.kind === "pasti" || (v.kind === "x" && v.opts.length) ? v.opts : null }));
   const unit = (v) => (v.kind === "n" && v.unit ? ` (${v.unit}${v.avg ? "/g" : ""})` : "");
@@ -3003,7 +3544,29 @@ function renderWeek() {
     <label class="f wnote"><span>Note della settimana</span><textarea data-w="note" rows="2" placeholder="es. infortunio, viaggio, compleanno…">${esc(t.weeks[k]?.note || "")}</textarea></label>`;
   const ts = $("#week .tscroll");
   if (ts) ts.scrollLeft = sl;
+  if (keep) wCell(wLast[0], wLast[1])?.focus({ preventScroll: true }); // dopo un tocco il cursore resta sulla casella
 }
+// Frecce della tastiera tra le caselle della settimana (Progetti, 20/12/2026): ↑↓ stessa colonna, ←→ casella vicina
+// (nei numeri ←→ solo col cursore già all'inizio/alla fine del testo). wLast = [riga, colonna] dell'ultima casella usata.
+let wLast = null;
+const wCell = (r, c) => $("#week .wtab tbody")?.rows[r]?.cells[c]?.querySelector(".wcell, .wnum");
+const wMark = (e) => { const td = e.target.closest?.("#week .wtab tbody td"); if (td) wLast = [td.parentElement.sectionRowIndex, td.cellIndex]; };
+app.addEventListener("focusin", wMark); app.addEventListener("click", wMark, true); // anche col clic: prima che la tabella si ridisegni
+app.addEventListener("keydown", (e) => {
+  const td = e.target.closest?.("#week .wtab tbody td");
+  if (!td || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const inp = e.target.tagName === "INPUT";
+  if (inp && e.key === "ArrowLeft" && (e.target.selectionStart > 0 || e.target.selectionEnd > 0)) return;
+  if (inp && e.key === "ArrowRight" && e.target.selectionStart < e.target.value.length) return;
+  let r = td.parentElement.sectionRowIndex, c = td.cellIndex;
+  const rows = td.closest("tbody").rows.length, cols = td.parentElement.cells.length;
+  if (e.key === "ArrowUp") r--; else if (e.key === "ArrowDown") r++; else if (e.key === "ArrowLeft") c--; else c++;
+  if (r < 0 || r >= rows || c < 1 || c >= cols) return; // colonna 0 = giorno
+  const n = wCell(r, c);
+  if (!n) return;
+  e.preventDefault(); n.focus(); n.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (n.tagName === "INPUT") n.select();
+});
 const setDay = (key, v, d) => { const t = tr(); t.days[d] = { ...t.days[d], [key]: v, u: Date.now() }; persist(); renderWeek(); };
 app.addEventListener("change", (e) => {
   const key = e.target.dataset.w;
@@ -3224,6 +3787,7 @@ let syncState = cfg ? "pending" : "off", syncErr = "", syncTimer = 0, syncing = 
 function setSync(s, err = "") {
   syncState = s; syncErr = err;
   document.querySelectorAll("button.sync").forEach((b) => (b.outerHTML = syncHtml()));
+  if (dlg.open && $("#sync-info")) renderSyncInfo(); // la finestra della sincronizzazione segue lo stato
 }
 function scheduleSync() {
   if (!cfg) return;
@@ -3260,7 +3824,8 @@ function merge(a, b) {
     for (const it of [...y.items, ...x.items]) { const o = m.get(it.id); if (!o || it.u > o.u) m.set(it.id, it); }
     const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
     const hw = (x.homeU || 0) >= (y.homeU || 0) ? x : y, lw = (x.look?.u || 0) >= (y.look?.u || 0) ? x : y;
-    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, deleted,
+    const mw = (x.metaU || 0) >= (y.metaU || 0) ? x : y; // nome e foto della sezione (Impostazioni)
+    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, name: mw.name, img: mw.img, metaU: mw.metaU, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
     if (x.type === "conto") { // categorie come blocco unico; i mesi (stipendio, chiuso) uno per uno
       const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y, months = { ...y.months };
@@ -3268,6 +3833,8 @@ function merge(a, b) {
       return { ...base, cats: cw.cats, catsU: cw.catsU, saveGoal: cw.saveGoal, months };
     }
     if (x.type === "todo" || x.type === "cibo" || x.type === "libri") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
+    if (x.type === "stadi") { const w = (x.critU || 0) >= (y.critU || 0) ? x : y; return { ...base, groups: w.groups, crit: w.crit, critU: w.critU || 0 }; } // voci: blocco unico
+    if (x.type === "pokemon") { const pw = (x.peopleU || 0) >= (y.peopleU || 0) ? x : y; return { ...base, people: pw.people || [], peopleU: pw.peopleU || 0 }; } // amici: blocco unico
     if (x.type === "week") { // giorno per giorno e settimana per settimana
       const byU = (p, q) => { const o = { ...q }; for (const [k, v] of Object.entries(p || {})) if ((v.u || 0) >= (o[k]?.u || 0)) o[k] = v; return o; };
       const vw = (x.vociU || 0) >= (y.vociU || 0) ? x : y; // voci: blocco unico
@@ -3358,6 +3925,16 @@ window.FT_SELFTEST = () => {
   { const d = normalize({ trackers: [] }), p = d.trackers.find((t) => t.type === "pringles"), n = p.items.length; // pringles: catalogo una volta sola, i tolti non tornano
     todoDel(p, [prId("Original")]); normalize(d);
     console.assert(n > 200 && p.items.length === n - 1 && new Set(p.items.map((i) => i.id)).size === p.items.length, "pringles: catalogo"); }
+  { const t = { people: [{ id: "a" }, { id: "b" }, { id: "c" }] }, i = { v: { a: 6, b: 8, c: 7, x: 1 } }; // pokémon: media e distanza solo degli amici presenti
+    console.assert(pkAvg(t, i) === 7 && Math.abs(pkDiv(t, i) - Math.sqrt(2 / 3)) < 1e-9 && pkVal("7,5") === 7.5 && Number.isNaN(pkVal("11")), "pokemon: conti");
+    const d1 = normalize({ trackers: [] }), d2 = normalize({ trackers: [] }), p1 = d1.trackers.find((x) => x.type === "pokemon"), p2 = d2.trackers.find((x) => x.type === "pokemon");
+    p2.people = [{ id: "a", name: "A" }]; p2.peopleU = 5;
+    console.assert(merge(d1, d2).trackers.find((x) => x.type === "pokemon").people.length === 1, "pokemon: amici nell'unione"); }
+  { const d1 = normalize({ trackers: [] }), d2 = normalize({ trackers: [] }), s1 = d1.trackers.find((x) => x.type === "stadi"), s2 = d2.trackers.find((x) => x.type === "stadi");
+    s2.crit = s2.crit.slice(1); s2.critU = 5; s1.items.push({ id: "a", n: "X", v: { zona: 6, esterno: 8 }, tot: null, u: 1 });
+    const m = merge(d1, d2).trackers.find((x) => x.type === "stadi");
+    console.assert(m.crit.length === ST_CRIT.length - 1 && m.items.length === 1, "stadi: voci e stadi nell'unione");
+    console.assert(stTot(s1, s1.items[0]) === 7 && stMean(s1, s1.items[0], "sg-tour") === null, "stadi: media delle voci"); }
   { const d = normalize(normalize({ trackers: [] })); console.assert(d.trackers.filter((t) => t.id === "progetti").length === 1 && d.trackers.find((t) => t.id === "progetti").cats.length === 2, "progetti: una lista sola"); }
   { const r = csvRows('id,title,creators\r\nab1,"Uno, ""due""",-\r\nab2,"a\ncapo",X\r\n'), o = libibItem(Object.fromEntries(r[0].map((h, k) => [h, r[1][k]])));
     { const t = { items: [1, 2, 3, 4].map((o) => ({ id: "s" + o, order: o })) }, d = { id: "s4", order: 2 };
