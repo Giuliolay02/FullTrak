@@ -61,21 +61,54 @@
   .card { display: flex; flex-direction: column; gap: 6px; text-align: left; border: 0; border-radius: 24px; padding: 20px;
     background: var(--m2); min-height: 130px; color: var(--text); cursor: pointer; }
   .card-covers { display: flex; height: 96px; margin-bottom: 8px; padding-left: 2px; }
+  .card-covers > * { position: relative; } /* tutti allo stesso livello: ognuno copre quello prima, anche con un'immagine scelta */
   .card-covers img { width: 66px; height: 96px; object-fit: cover; border-radius: 12px; margin-right: -18px; border: 2px solid var(--m2);
     box-shadow: 0 3px 10px #0007; transition: translate .2s; }
   .card:hover .card-covers img { translate: 0 -3px; }
   @media (prefers-reduced-motion: reduce) { .card-covers img { transition: none; } }
   .card:hover { background: var(--m4); }
-  .card-name { font-size: 20px; font-weight: 500; }
+  .card-name { font-size: calc(20px * var(--ts, 1)); font-weight: 500; }
   .card-photo { width: 100%; height: 96px; object-fit: cover; border-radius: 14px; margin-bottom: 8px; background: var(--m2); }
   .card-photo.ph { display: block; position: relative; overflow: hidden; container-type: size; }
-  .card-photo.ph img { position: absolute; --w: calc(max(100cqw, 100cqh * var(--ar)) * var(--z)); width: var(--w); height: calc(var(--w) / var(--ar)); max-width: none;
+  :is(.card-photo.ph, .card-covers .cov-ph) img { position: absolute; --w: calc(max(100cqw, 100cqh * var(--ar)) * var(--z)); width: var(--w); height: calc(var(--w) / var(--ar)); max-width: none;
     left: calc((100cqw - var(--w)) * var(--x)); top: calc((100cqh - var(--w) / var(--ar)) * var(--y)); }
+  /* Foto a lato: occupa la destra per tutta l'altezza, il resto si stringe a sinistra */
+  .card.photo-side { position: relative; padding-right: calc((100% - 40px) * var(--pw) + 32px); overflow-wrap: anywhere; }
+  .card.photo-side > .card-photo { position: absolute; top: 12px; right: 12px; width: calc((100% - 40px) * var(--pw) + 8px); height: calc(100% - 24px); margin: 0; }
+  /* riquadri sempre della stessa misura: quelli che non ci stanno vanno a capo e non si vedono (il ritaglio lascia posto all'ombra) */
+  .card.photo-side > .card-covers { display: flex; flex-wrap: wrap; row-gap: 40px; padding-right: 18px; overflow: clip; overflow-clip-margin: 14px; }
+  .card.photo-side > .card-covers > * { flex: none; width: 66px; height: 96px; margin-right: -18px; }
+  .card.photo-side > .card-covers.tight > .cat-tile { width: 66px; margin-right: -18px; justify-items: center; padding-left: 0; }
+  /* Foto a scheda intera: nome e testo sopra la foto, su una fascia nera con la trasparenza scelta (bianco in ogni stile: sotto c'è una foto) */
+  .card.photo-full { position: relative; padding: 0; overflow: hidden; justify-content: flex-end; }
+  .card.photo-full > .card-photo { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; }
+  .card.photo-full > .card-txt { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 20px 14px; background: rgb(0 0 0 / var(--ta)); overflow-wrap: anywhere; box-sizing: border-box; min-height: var(--bh); width: var(--bw); }
+  .card.photo-full > .card-txt > .card-sub { flex: none; } .card.photo-full > .card-txt:not(:has(.card-name, .card-sub)) { display: none; }
+  .card :is(.card-name, .card-sub) { overflow-wrap: anywhere; } .card .card-sub[style] b { color: inherit !important; }
+  #sec-dt { display: grid; gap: 8px; } .dt-list { display: grid; } .dt-list .f-check { min-height: 44px; } .dt-list small { color: var(--muted); }
+  .card.photo-full .card-covers { display: none; }
+  .card.photo-full :is(.card-name, .card-sub, .card-sub b) { color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px #000a; }
+  /* Immagini dei riquadri scelte dall'utente */
+  .card-covers img.cov-own { flex: none; image-rendering: auto; object-fit: cover; background: var(--m2); } .card-covers img.cov-own.fit, .pc-grid.cov-grid img.fit { object-fit: contain; background: #f2f2f2; }
+  .cat-logo { width: 22px; height: 22px; object-fit: cover; border-radius: 5px; margin-right: 6px; vertical-align: middle; }
+  .fchip .cat-logo { margin-right: 0; }
+  .photo-side .cat-peek { display: none; }
+  .cat-tile.tile-img { position: relative; overflow: hidden; } .tile-img > span:not(.cov-ph) { visibility: hidden; } .tile-img > .tile-n { position: relative; }
+  .card-covers .tile-img > img.cov-own { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; translate: none; }
+  .cat-tile.tile-img:is(.good, .mid, .bad) { border: 4px solid var(--c); } /* resta il colore di com'è messo */
+  .card-covers.sec-cov { display: flex; flex-wrap: wrap; gap: 10px; height: auto; margin: 0; padding: 0; }
+  .sec-cov > button { all: unset; box-sizing: border-box; cursor: pointer; width: 66px; height: 96px; border-radius: 12px; } .sec-cov > button:focus-visible { outline: 3px solid var(--mp); }
+  .card-covers.sec-cov > button > * { width: 66px; height: 96px; margin: 0; padding-left: 0; justify-items: center; }
+  .sec-cov > .cov-add { display: grid; place-items: center; border: 2px dashed var(--mout); font-size: 28px; color: var(--muted); }
+  .cov-find { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pc-grid.cov-grid img { width: 100%; aspect-ratio: 66 / 96; object-fit: cover; border-radius: 8px; background: var(--m2); display: block; }
+  .pc-grid.cov-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .sec-pos button { padding: 10px 4px; white-space: nowrap; }
+  .sec-prev { width: 340px; } .sec-prev .card { cursor: default; }
   .card.has-photo > .card-covers { display: none; }
   .sec-row { display: flex; align-items: center; gap: 8px; } .sec-row .tier-edit { flex: 1; min-width: 0; } .sec-row .tonal { min-width: 44px; min-height: 44px; }
-  .sec-prev { width: 300px; max-width: 100%; margin: 0 auto; } #sec-ph { display: grid; gap: 8px; }
+  .sec-prev { max-width: 100%; margin: 0 auto; } @media (min-height: 700px) { .sec-prev { position: sticky; top: 0; z-index: 2; border-radius: 24px; } } /* resta in vista mentre si regola */ #sec-ph { display: grid; gap: 8px; }
   .sheet .f input[type=range] { padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--mp); cursor: pointer; }
-  .card-sub { color: var(--muted); font-size: 13px; flex: 1; }
+  .card-sub { color: var(--muted); font-size: calc(13px * var(--ts, 1)); flex: 1; }
   /* Sezioni in arrivo: non si aprono */
   .card.soon { cursor: default; opacity: .6; min-height: 0; }
   .card.soon:hover { background: var(--m2); }
@@ -280,7 +313,15 @@
   /* Estratto conto */
   .cat-tile { width: 66px; height: 96px; margin-right: -18px; border-radius: 12px; border: 2px solid var(--m2); box-shadow: 0 3px 10px #0007;
     display: grid; place-items: center; font-size: 30px; font-weight: 700; color: #fff; transition: translate .2s;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--c) 85%, #fff), color-mix(in srgb, var(--c) 70%, #000)); }
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tb, var(--c)) 85%, #fff), color-mix(in srgb, var(--tb, var(--c)) 70%, #000)); }
+  .cat-tile.own-bg:is(.mid, .bad) { border: 4px solid var(--c); } /* sfondo scelto: l'avviso giallo o rosso resta nel bordo */
+  /* immagine del riquadro ingrandita o spostata: la finestrella ritaglia, l'immagine dentro si muove */
+  .card-covers .cov-ph { display: block; flex: none; width: 66px; height: 96px; border-radius: 12px; margin-right: -18px; border: 2px solid var(--m2); box-shadow: 0 3px 10px #0007; background: var(--m2);
+    overflow: hidden; container-type: size; transition: translate .2s; } .card-covers .cov-ph.fit { background: #f2f2f2; }
+  .card:hover .card-covers .cov-ph { translate: 0 -3px; } .card .card-covers .cov-ph img, .card:hover .card-covers .cov-ph img, .card-covers .cov-ph img { border: 0; border-radius: 0; margin: 0; box-shadow: none; translate: none; }
+  .card-covers .tile-img > .cov-ph, .card:hover .card-covers .tile-img > .cov-ph { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; translate: none; }
+  .card-covers .own-bg > .cov-own { background: var(--tb); } .card-covers .tile-img > .cov-ph:not(.fit) { background: none; } /* rimpicciolita: intorno il colore del riquadro */ #cov-col, #cov-pos { display: grid; gap: 8px; }
+  .card-covers.cov-one { flex: none; height: auto; margin: 0; padding: 0; } .card-covers.cov-one > * { flex: none; height: 96px; margin: 0; padding-left: 0; justify-items: center; width: 66px; }
   .card:hover .cat-tile { translate: 0 -3px; }
   .cat-tile:has(.tile-n) { grid-template-rows: 1fr auto; padding: 10px 0 8px; }
   .tile-n { font-size: 13px; line-height: 1.4; padding: 0 8px; border-radius: 999px; background: #0006; color: #fff; }

@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.15"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.16"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
@@ -230,6 +230,9 @@ function renderTrackLook() {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Aspetto di "${esc(t.name)}"</h2>
     <label class="tier-edit"><input type="checkbox" data-act="look-own" ${own ? "checked" : ""}><span>Aspetto suo (se no usa quello dell'app, da ⚙)</span></label>
     ${own ? lookControls(lookOf(), "t") : ""}
+    <h3>Foto e immagini</h3>
+    ${[["", "La sua scheda in home"], ...(t.type === "libri" || (t.type === "todo" && !t.proj) ? t.cats.map((x) => [x.id, x.name]) : [])].map(([id, n]) => `<div class="sec-row"><span class="grow">${esc(n)}</span>
+      <button type="button" class="tonal small" data-act="sec-edit" data-in="1" data-id="${esc(t.id)}" data-cat="${esc(id)}" aria-label="Foto e immagini di ${esc(n)}" title="Nome, foto e immagini">✏️</button></div>`).join("")}
     <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Chiudi</button></div></form>`;
 }
 // Cambia l'aspetto dell'app o del tracciamento aperto (scope "t").
@@ -363,11 +366,85 @@ const HOME_SOON = [];
 // Schede della home nell'ordine scelto trascinandole (db.order.ids, uguale su ogni dispositivo); le nuove in fondo
 const homeOrder = () => { const ids = db.order?.ids || [], at = (t) => (ids.includes(t.id) ? ids.indexOf(t.id) : ids.length + db.trackers.indexOf(t));
   return [...db.trackers].filter((t) => t.type !== "pkcarte").sort((p, q) => at(p) - at(q)); }; // Carte Pokémon = scheda «🃏 Carte» dentro Pokémon (chiesto il 21/12/2026), non in home
-// Foto della sezione in home; ph = come si vede: {z zoom %, x, y posizione %, h altezza px, ar = larghezza/altezza della foto} (assente = riempie il riquadro)
-const PH0 = { z: 100, x: 50, y: 50, h: 96 }, PH_R = { z: [30, 300], x: [0, 100], y: [0, 100], h: [60, 260] };
+// Foto della sezione in home; ph = come si vede: {z zoom %, x, y posizione %, h altezza px, side = a lato invece che sopra, pw = larghezza % se a lato, full = scheda intera (fh = altezza px della scheda, tr = trasparenza % della fascia delle scritte), ar = larghezza/altezza della foto} (assente = riempie il riquadro)
+const PH0 = { z: 100, x: 50, y: 50, h: 96, pw: 55, fh: 200, tr: 40 }, PH_R = { z: [30, 300], x: [0, 100], y: [0, 100], h: [60, 260], pw: [25, 70], fh: [130, 340], tr: [0, 100] };
 const phNum = (p, k) => Math.min(PH_R[k][1], Math.max(PH_R[k][0], Number(p?.[k] ?? PH0[k]) || 0));
 const photoHtml = (img, p) => { const s = `<img src="${esc(img)}" alt="" loading="lazy"`;
-  return p?.ar > 0 ? `<span class="card-photo ph" style="height:${phNum(p, "h")}px;--ar:${Number(p.ar)};--z:${phNum(p, "z") / 100};--x:${phNum(p, "x") / 100};--y:${phNum(p, "y") / 100}">${s}></span>` : `${s} class="card-photo">`; };
+  return p?.ar > 0 ? `<span class="card-photo ph" style="${p.side || p.full ? "" : `height:${phNum(p, "h")}px;`}--ar:${Number(p.ar)};--z:${phNum(p, "z") / 100};--x:${phNum(p, "x") / 100};--y:${phNum(p, "y") / 100}">${s}></span>` : `${s} class="card-photo">`; };
+const phPos = (t) => (!httpsUrl(t.img) || !t.ph ? "" : t.ph.full ? "full" : t.ph.side ? "side" : ""); // "" = sopra; side = a destra, le copertine restano; full = tutta la scheda, scritte sopra
+const cardAttr = (t) => { const p = phPos(t), st = [t.raw ? `--c:${col(t.color) || "var(--m4)"}` : "", p === "side" ? `--pw:${phNum(t.ph, "pw") / 100}` : "", p === "full" ? `min-height:${phNum(t.ph, "fh")}px;--ta:${(100 - phNum(t.ph, "tr")) / 100};--bh:${dtNum(t.dt, "bh")}px;--bw:${dtNum(t.dt, "bw")}%` : "", dtNum(t.dt, "ts") !== 100 ? `--ts:${dtNum(t.dt, "ts") / 100}` : ""].filter(Boolean).join(";");
+  return `class="card ${t.raw ? "cat-card " : ""}${p ? "photo-" + p : httpsUrl(t.img) ? "has-photo" : ""}"${st ? ` style="${st}"` : ""}${dtOn(t.dt, "name") ? "" : ` aria-label="${esc(t.name)}"`}`; };
+// Immagini dei riquadri scelte dall'utente (Progetti, 22/12/2026): t.cov = {chiave: https o JPEG piccolo in data:, "c:"+chiave: colore di sfondo #rrggbb, "p:"+chiave: "z,x,y,ar" ingrandimento e posizione come t.ph}. Chiave = data-ck del riquadro colorato
+// (id della categoria, titolo…), "i<posto>" per le copertine, "x<n>" per quelli aggiunti in fondo. Si applica all'HTML della scheda, uguale per ogni sezione.
+const COV_MAX = 6;
+const LOGHI = [["FullTrak", "https://giuliolay02.github.io/FullTrak/icon-192.png", "logo-fulltrak.png"], ["Frugames", "https://giuliolay02.github.io/Frugames-app/icone/icona-192.png", "logo-frugames.png"]]; // [nome, icona quadrata (quella salvata nei dati), versione verticale a misura di riquadro]; un'app nuova va aggiunta qui e in sw.js
+const covUrl = (u) => httpsUrl(u) || (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(u || "") ? u : "");
+const covSrcOf = (u) => LOGHI.find(([, l]) => l === u)?.[2] || u, covFit = (u) => /\/PokeAPI\/|espncdn/.test(u); // Pokémon e stemmi interi, il resto riempie
+const covPos = (cov, k) => { const [z, x, y, ar] = String(cov?.["p:" + k] || "").split(",").map(Number); return ar > 0 && [z, x, y].every(Number.isFinite) ? { z, x, y, ar } : null; };
+const covImg = (u, p) => { const c = `cov-own ${covFit(u) ? "fit" : ""}`, s = `src="${esc(covSrcOf(u))}" alt="" loading="lazy">`;
+  return p ? `<span class="${c} cov-ph" style="--ar:${p.ar};--z:${phNum(p, "z") / 100};--x:${phNum(p, "x") / 100};--y:${phNum(p, "y") / 100}"><img ${s}</span>` : `<img class="${c}" ${s}`; };
+function covBox(t, cov) { // la scheda come pezzo di pagina, coi riquadri già vestiti e la loro chiave
+  const tp = document.createElement("template"); tp.innerHTML = cardRaw(t);
+  let box = tp.content.querySelector(".card-covers");
+  if (!box) { box = document.createElement("span"); box.className = "card-covers"; tp.content.prepend(box); }
+  const peek = box.querySelector(".cat-peek"); // le prime voci accanto al riquadro (Cose da fare, Liste): lì il riquadro è uno solo
+  [...box.children].filter((e) => e !== peek).forEach((e, i) => {
+    const k = e.dataset.ck || "i" + i, u = covUrl(cov?.[k]), c = dtCol(cov, "c:" + k);
+    if (c && e.matches(".cat-tile")) { e.classList.add("own-bg"); e.style.setProperty("--tb", c); }
+    if (u && e.matches(".cat-tile")) { e.classList.add("tile-img"); e.insertAdjacentHTML("afterbegin", covImg(u, covPos(cov, k))); }
+    else if (u) { e.insertAdjacentHTML("afterend", covImg(u, covPos(cov, k))); const n = e.nextElementSibling; e.remove(); e = n; }
+    e.dataset.ck = k;
+  });
+  for (let n = 0; n < COV_MAX && !peek && box.children.length < COV_MAX; n++) { const u = covUrl(cov?.["x" + n]); if (u) { box.insertAdjacentHTML("beforeend", covImg(u, covPos(cov, "x" + n))); box.lastElementChild.dataset.ck = "x" + n; } }
+  return { tp, box };
+}
+const cardBody = (t) => (t.cov && Object.keys(t.cov).length ? covBox(t, t.cov).tp.innerHTML : cardRaw(t));
+// Scritte della scheda (Progetti, 22/12/2026): t.dt = {ts testo %, bh, bw altezza px e larghezza % della fascia (foto Intera), on: {dettaglio: sì/no, solo se diverso dal solito}, txt scritta sua, cn e cs colore di nome e dettagli, "" = quello dello stile}
+const DT0 = { ts: 100, bh: 0, bw: 100 }, DT_R = { ts: [85, 180], bh: [0, 300], bw: [40, 100] };
+const dtNum = (d, k) => Math.min(DT_R[k][1], Math.max(DT_R[k][0], Number(d?.[k] ?? DT0[k]) || 0));
+const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Dettagli di ogni sezione: [chiave, nome, testo, si vede di solito]; testo vuoto = oggi non c'è niente da dire
+const lateTxt = (l) => { const n = l.filter((i) => !i.done && i.due && i.due < ymd()).length; return n ? `<b>${nOf(n, "scaduta", "scadute")}</b>` : ""; };
+const dueTxt = (l) => { const d = l.filter((i) => !i.done && i.due >= ymd()).map((i) => i.due).sort()[0]; return d ? `prossima scadenza ${esc(showDate(d))}` : ""; };
+const lbDets = (l) => [["read", "Libri letti", () => nOf(l.filter((i) => i.st === "done").length, "letto", "letti"), false], ["now", "In lettura", () => `${l.filter((i) => i.st === "reading").length} in lettura`, false]];
+const DETS = {
+  animanga: (t) => [["n", "Numero di serie", () => `${t.items.length} serie`], ["tiers", "Numero di fasce", () => nOf(t.tiers.length, "fascia", "fasce")],
+    ...t.types.map((y) => ["ty-" + y.id, y.name, () => `${t.items.filter((i) => i.types?.includes(y.id)).length} ${esc(y.name)}`, false])],
+  conto: (t) => { const c = () => monthCalc(t, nowMonth()); return [["month", "Mese", () => { const o = contoStart(t); return o < nowMonth() ? `<b>${esc(mName(o))} da chiudere</b>` : esc(mName(nowMonth())); }],
+    ["spent", "Speso questo mese", () => `spesi ${euro(c().spent)}`, false], ["saved", "Risparmiato questo mese", () => (c().inc ? `risparmiati ${euro(c().saved)}` : ""), false], ["n", "Voci di questo mese", () => nOf(c().its.length, "voce", "voci"), false]]; },
+  todo: (t) => { const o = t.items.filter((i) => !i.done), cats = ["cats", t.proj ? "Numero di progetti" : "Numero di categorie", () => (t.proj ? nOf(t.cats.length, "progetto", "progetti") : nOf(t.cats.length, "categoria", "categorie")), false];
+    return t.names ? [["n", "Numero di nomi", () => nOf(o.length, "nome", "nomi")], cats] : [["n", "Quante da fare", () => `${o.length} da fare`],
+      ...(t.proj ? [["next", "Nel prossimo prompt", () => { const n = o.filter((i) => i.stage === "next").length; return n ? `${n} nel prossimo prompt` : ""; }]] : []),
+      ["late", "Scadute", () => lateTxt(o)], ["due", "Prossima scadenza", () => dueTxt(o), false], ["done", "Quante fatte", () => nOf(t.items.length - o.length, "fatta", "fatte"), false], cats]; },
+  week: (t) => { const k = mondayOf(ymd()), c = weekCalc(t, k) || {}, sts = wStats(t).filter((s) => s.lvl);
+    return [["week", "Settimana", () => esc(weekName(k))], ["ok", "Obiettivi raggiunti", () => `${sts.filter((s) => wLvl(s, c[s.id], k) === "good").length}/${sts.length} obiettivi`],
+      ...sts.map((s) => ["st-" + s.id, s.label, () => `${esc(s.icon)} ${esc(wVal(s, c[s.id]))}`, false])]; },
+  cibo: (t) => { const d = cKind(t, "disp"), fin = d.filter((i) => i.st !== "ok").length;
+    return [["n", "Quante da comprare", () => `${cKind(t, "spesa").length} da comprare`], ["fin", "Da ricomprare in dispensa", () => (fin ? `${fin} da ricomprare in dispensa` : "")],
+      ["disp", "Quante in dispensa", () => `${d.length} in dispensa`, false],
+      ["oggi", "Menù di oggi", () => { const p = MEALS.map(([k]) => pastoOf(t, todayIdx(), k)).filter((x) => x?.ing?.length), x = p.map((y) => pastoSt(t, y)); return !p.length ? "" : x.includes("out") ? "oggi manca qualcosa" : x.includes("low") ? "oggi sta finendo qualcosa" : "oggi c'è tutto"; }, false]]; },
+  libri: (t) => [["n", "Numero di elementi", () => nOf(t.items.length, "elemento", "elementi")], ["cats", "Numero di collezioni", () => (t.cats.length ? nOf(t.cats.length, "collezione", "collezioni") : "")], ...lbDets(t.items)],
+  pringles: (t) => { const own = t.items.filter((i) => i.have); return [["n", "Gusti che hai", () => `${own.length} gusti su ${t.items.length}`],
+    ["perc", "Percentuale", () => `${nIt(own.length / (t.items.length || 1) * 100)}%`, false], ["last", "Ultimo aggiunto", () => { const x = [...own].sort((a, b) => prGot(b) - prGot(a))[0]; return x ? `ultimo: ${esc(x.text)}` : ""; }, false]]; },
+  pokemon: (t) => [["n", "Numero di Pokémon", () => `${t.items.length} Pokémon`], ["avg", "Media dei voti", () => `media ${pkNum(pkMean(t.items.flatMap((i) => pkVotes(t, i))))}`],
+    ["best", "Il migliore", () => { const x = t.items.filter((i) => pkVotes(t, i).length >= 3).sort((a, b) => pkAvg(t, b) - pkAvg(t, a))[0]; return x ? `il migliore: ${esc(x.n)}` : ""; }, false], ["people", "Quanti votano", () => nOf(t.people.length, "persona", "persone"), false]],
+  stadi: (t) => [["n", "Numero di stadi", () => nOf(t.items.length, "stadio", "stadi")], ["best", "Il migliore", () => { const x = [...t.items].sort((a, b) => (stTot(t, b) ?? -1) - (stTot(t, a) ?? -1))[0]; return x ? `il migliore: ${esc(x.n)}` : ""; }],
+    ["avg", "Media dei voti", () => `media ${pkNum(pkMean(t.items.map((i) => stTot(t, i)).filter(Number.isFinite)))}`, false]],
+  partite: (t) => { const n = (k) => paStats(t.items).tot[k]; return [["n", "Numero di partite", () => nOf(t.items.length, "partita", "partite")],
+    ["last", "Ultima partita", () => { const l = t.items.filter(paPlayed).sort((a, b) => (b.date > a.date ? 1 : -1))[0]; return l ? `ultima: ${esc(paN(l.h.n))} ${l.hs ?? ""}:${l.as ?? ""} ${esc(paN(l.a.n))}` : ""; }],
+    ["gol", "Gol visti", () => `${n("gol")} gol`, false], ["teams", "Squadre viste", () => nOf(n("squadre"), "squadra", "squadre"), false], ["comp", "Competizioni", () => nOf(n("comp"), "competizione", "competizioni"), false]]; },
+};
+const cardDets = (t) => t.dets?.() ?? (DETS[t.type] ?? DETS.animanga)(t);
+const dtCol = (d, k) => (/^#[0-9a-f]{6}$/i.test(d?.[k] || "") ? d[k] : "");
+const dtSty = (d, k) => (dtCol(d, k) ? ` style="color:${dtCol(d, k)}"` : "");
+const dtOn = (d, k, def) => d?.on?.[k] ?? def !== false;
+const cardTxt = (t) => { const l = [...cardDets(t).filter(([k, , , def]) => dtOn(t.dt, k, def)).map(([, , f]) => f()), esc(t.dt?.txt || "")].filter(Boolean);
+  return `${dtOn(t.dt, "name") ? `<span class="card-name"${dtSty(t.dt, "cn")}>${esc(t.name)}</span>` : ""}${l.length ? `
+    <span class="card-sub"${dtSty(t.dt, "cs")}>${l.join(" · ")}</span>` : ""}`; };
+const cardRaw = (t) => t.raw?.(t) ?? `${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
+        ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
+        ${cardTxt(t)}`}`;
+const cardIn = (t) => `${httpsUrl(t.img) ? photoHtml(t.img, t.ph) : ""}${phPos(t) === "full" ? `<span class="card-txt">${cardBody(t)}</span>` : cardBody(t)}`;
 function render() {
   if (drag) return;
   if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi })[tr().type] ?? renderTracker)();
@@ -375,10 +452,7 @@ function render() {
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
     <main class="wrap"><div class="home" data-sort="home">${homeOrder().filter((t) => t.home !== false).map((t) => `
-      <button class="card ${httpsUrl(t.img) ? "has-photo" : ""}" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${httpsUrl(t.img) ? photoHtml(t.img, t.ph) : ""}${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
-        ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
-        <span class="card-name">${esc(t.name)}</span>
-        <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
+      <button ${cardAttr(t)} data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${cardIn(t)}
       </button>`).join("") || `<p class="sub">Nessun tracciamento in home: sceglili da ⚙.</p>`}
       ${HOME_SOON.map(([ic, name, sub]) => `<div class="card soon" aria-disabled="true"><span class="soon-ic" aria-hidden="true">${ic}</span>
         <span class="card-name">${esc(name)}</span><span class="card-sub">${esc(sub)}</span><span class="soon-tag">In arrivo</span></div>`).join("")}</div>
@@ -1085,9 +1159,9 @@ function renderSettings() {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Impostazioni</h2>
     <h3>Aspetto</h3>
     ${lookControls(appLook())}
-    <details class="cats-box home-box"${openBox.has("home-sel") ? " open" : ""}><summary data-act="home-box">Sezioni: home, nome e foto (${db.trackers.filter((t) => t.home !== false).length} di ${db.trackers.length} in home)</summary>
+    <details class="cats-box home-box"${openBox.has("home-sel") ? " open" : ""}><summary data-act="home-box">Sezioni: home, nome e immagini (${db.trackers.filter((t) => t.home !== false).length} di ${db.trackers.length} in home)</summary>
     ${homeOrder().map((t) => `<div class="sec-row"><label class="tier-edit"><input type="checkbox" data-act="home-tog" data-id="${esc(t.id)}" ${t.home !== false ? "checked" : ""}>
-      <span>${esc(t.name)}</span></label><button type="button" class="tonal small" data-act="sec-edit" data-id="${esc(t.id)}" aria-label="Nome e foto di ${esc(t.name)}" title="Nome e foto">✏️</button></div>`).join("")}</details>
+      <span>${esc(t.name)}</span></label><button type="button" class="tonal small" data-act="sec-edit" data-id="${esc(t.id)}" aria-label="Nome e foto di ${esc(t.name)}" title="Nome, foto e immagini">✏️</button></div>`).join("")}</details>
     <h3>Sincronizzazione con GitHub</h3>
     <p>I dati vanno nel file <b>${FILE}</b> di un tuo repo GitHub <b>privato</b>, così PC e telefono vedono le stesse cose.
       Serve un token "fine-grained" (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens)
@@ -1122,28 +1196,153 @@ function renderSettings() {
 dlg.addEventListener("input", (e) => { // anteprima della foto della sezione mentre si incolla il link
   if (e.target.id !== "sec-img") return;
   const u = httpsUrl(e.target.value.trim().replace(/^http:\/\//, "https://"));
-  if (u !== secPh.img) { secPh = { ...PH0, img: u, ar: 0 }; secPrev(); }
+  if (u !== secPh.img) { secPh = { ...PH0, t: secPh.t, src: secPh.src, side: secPh.side, full: secPh.full, img: u, ar: 0 }; secPrev(); secDts(); }
 });
 // Regolazione della foto (Progetti, 22/12/2026): i cursori compaiono quando la foto è caricata (servono le sue proporzioni)
-let secPh = null;
-const PH_L = { z: ["Ingrandimento", "%"], x: ["Sposta a sinistra / destra", ""], y: ["Sposta in alto / in basso", ""], h: ["Altezza del riquadro", ""] };
+let secPh = null, secCov = {}, secDt = {}, covPick = null, secIn = false, secCat = null; // foto e immagini dei riquadri in modifica; covPick = {k, src, q, l, at} mentre se ne sceglie una
+const PH_L = { z: ["Ingrandimento", "%"], x: ["Sposta a sinistra / destra", ""], y: ["Sposta in alto / in basso", ""], h: ["Altezza del riquadro", ""], pw: ["Larghezza del riquadro", "%"], fh: ["Altezza della scheda", ""], tr: ["Trasparenza della fascia delle scritte", "%"] };
+const PH_K = { "": ["h"], side: ["pw"], full: ["fh", "tr"] }, PH_OWN = ["h", "pw", "fh", "tr"]; // cursori che valgono solo in una posizione
+const secPrevHtml = () => (({ t, ...p }) => { const v = { ...t, img: p.img, ph: p, cov: secCov, dt: secDt }; return `<div ${cardAttr(v)}>${cardIn(v)}</div>`; })(secPh);
+// Scritte della scheda: grandezza, fascia (solo foto Intera), cosa si vede e una scritta sua
+const DT_L = { ts: ["Grandezza delle scritte", "%"], bh: ["Altezza della fascia", ""], bw: ["Larghezza della fascia", "%"] };
+const cssHex = (e) => { const m = e && getComputedStyle(e).color.match(/^rgba?\((\d+), (\d+), (\d+)/); return m ? "#" + m.slice(1).map((n) => (+n).toString(16).padStart(2, "0")).join("") : "#ffffff"; }; // il colore che la scritta ha adesso
+function secDts() {
+  const full = secPh.img && secPh.full;
+  $("#sec-dt").innerHTML = `${Object.entries(DT_L).filter(([k]) => k === "ts" || full).map(([k, [l, un]]) => `<label class="f"><span>${l}${un ? ` <b data-dt-v="${k}">${dtNum(secDt, k)}${un}</b>` : ""}</span>
+      <input type="range" data-dt="${k}" min="${DT_R[k][0]}" max="${DT_R[k][1]}" value="${dtNum(secDt, k)}"></label>`).join("")}
+    ${[["cn", "Colore del nome", ".card-name"], ["cs", "Colore dei dettagli", ".card-sub"]].map(([k, l, q]) => `<div class="tier-edit dt-col"><input type="color" data-dtc="${k}" value="${dtCol(secDt, k) || cssHex($(".sec-prev " + q))}" aria-label="${l}"><span class="grow">${l}</span>
+      <button type="button" class="tonal small" data-act="sec-dtc" data-k="${k}" aria-label="${l}: automatico" ${dtCol(secDt, k) ? "" : "disabled"}>↺ Automatico</button></div>`).join("")}
+    <div class="f"><span>Cosa si vede</span><div class="dt-list">${[["name", "Nome", () => ""], ...cardDets(secPh.t)].map(([k, l, f, def]) => `<label class="f-check"><input type="checkbox" data-dton="${esc(k)}" data-def="${def === false ? "" : 1}" ${dtOn(secDt, k, def) ? "checked" : ""}>
+      <span>${esc(l)}${k === "name" ? "" : ` <small>${f() || "adesso niente"}</small>`}</span></label>`).join("")}</div></div>
+    <label class="f"><span>Scritta tua (se vuoi)</span><input id="sec-txt" maxlength="120" value="${esc(secDt.txt || "")}" autocomplete="off"></label>
+    <div><button type="button" class="tonal small" data-act="sec-dt0">↺ Rimetti le scritte com'erano</button></div>`;
+}
+const dtVal = (d) => { const v = { ts: dtNum(d, "ts"), bh: dtNum(d, "bh"), bw: dtNum(d, "bw"), on: d.on || {}, txt: (d.txt || "").trim(), cn: dtCol(d, "cn"), cs: dtCol(d, "cs") }; return v.txt || v.cn || v.cs || Object.keys(v.on).length || Object.keys(DT0).some((k) => v[k] !== DT0[k]) ? v : null; };
+dlg.addEventListener("input", (e) => {
+  const { dt, dton, def, dtc } = e.target.dataset;
+  if (dt) { secDt[dt] = +e.target.value; const v = $(`[data-dt-v="${dt}"]`); if (v) v.textContent = secDt[dt] + DT_L[dt][1]; }
+  else if (dtc) { secDt[dtc] = e.target.value; dlg.querySelector(`[data-act="sec-dtc"][data-k="${dtc}"]`).disabled = false; }
+  else if (dton) { secDt.on = { ...secDt.on, [dton]: e.target.checked }; if (e.target.checked === !!def) delete secDt.on[dton]; }
+  else if (e.target.id === "sec-txt") secDt.txt = e.target.value;
+  else if (e.target.id === "sec-name") secPh.t = { ...secPh.t, name: e.target.value };
+  else return;
+  $(".sec-prev").innerHTML = secPrevHtml();
+});
 function secPrev() {
-  const p = secPh;
-  $(".sec-prev").innerHTML = p.img ? photoHtml(p.img, p) : "";
-  $("#sec-ph").innerHTML = !p.img ? "" : !p.ar ? `<p class="sub">Carico la foto…</p>` : `${Object.entries(PH_L).map(([k, [l, un]]) => `<label class="f"><span>${l}${un ? ` <b data-ph-v="${k}">${phNum(p, k)}${un}</b>` : ""}</span>
+  const p = secPh, pos = p.full ? "full" : p.side ? "side" : "";
+  $(".sec-prev").innerHTML = secPrevHtml();
+  $("#sec-ph").innerHTML = !p.img ? "" : !p.ar ? `<p class="sub">Carico la foto…</p>` : `<div class="seg sec-pos" role="group" aria-label="Posizione della foto">${[["", "⬆ Sopra"], ["side", "➡ A lato"], ["full", "▣ Intera"]].map(([v, l]) => `<button type="button" class="${pos === v ? "on" : ""}" aria-pressed="${pos === v}" data-act="sec-pos" data-v="${v}">${l}</button>`).join("")}</div>
+    ${Object.entries(PH_L).filter(([k]) => !PH_OWN.includes(k) || PH_K[pos].includes(k)).map(([k, [l, un]]) => `<label class="f"><span>${l}${un ? ` <b data-ph-v="${k}">${phNum(p, k)}${un}</b>` : ""}</span>
       <input type="range" data-ph="${k}" min="${PH_R[k][0]}" max="${PH_R[k][1]}" value="${phNum(p, k)}"></label>`).join("")}
     <div><button type="button" class="tonal small" data-act="sec-ph0">↺ Rimetti com'era</button></div>`;
-  const im = $(".sec-prev img");
+  secCovs();
+  const im = $(".sec-prev .card-photo img, .sec-prev img.card-photo");
   if (!im || p.ar) return;
   im.loading = "eager";
   im.onload = () => { if (secPh === p && im.naturalWidth && im.isConnected) { p.ar = Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000; secPrev(); } };
   im.onerror = () => { if (secPh === p && im.isConnected) $("#sec-ph").innerHTML = `<p class="sub">La foto non si carica: controlla il link (o la connessione).</p>`; };
 }
+function secCovs() {
+  const t = secPh.t, { box } = covBox(t, secCov), peek = box.querySelector(".cat-peek"), l = [...box.children].filter((e) => e !== peek).slice(0, box.classList.contains("lb-peek") ? 5 : 99), free = [...Array(COV_MAX).keys()].find((n) => !covUrl(secCov["x" + n]));
+  $("#sec-cov").innerHTML = `<span class="${box.className} sec-cov">${l.map((e, i) => `<button type="button" data-act="cov-pick" data-ck="${esc(e.dataset.ck)}" aria-label="Cambia l'immagine del riquadro ${i + 1}${e.title ? " (" + esc(e.title) + ")" : ""}">${e.outerHTML}</button>`).join("")}${
+    !peek && box.children.length < (box.classList.contains("lb-peek") ? 5 : COV_MAX) ? `<button type="button" class="cov-add" data-act="cov-pick" data-ck="x${free}" aria-label="Aggiungi un riquadro con un'immagine">+</button>` : ""}</span>
+    <p class="sub">Tocca un riquadro per cambiare la sua immagine, spostarla e ingrandirla, o cambiare il colore di sfondo.${secPh.img && !secPh.side ? " Con la foto «Sopra» o «Intera» i riquadri non si vedono." : ""}</p>`;
+}
+// Immagini già disponibili in una sezione: [nome, indirizzo]
+const covList = (t) => { const l = t === "loghi" ? LOGHI : t === "mie" ? db.trackers.flatMap((x) => [x, ...(x.cats || [])]).flatMap((x) => [...Object.values(x.cov || {}), x.img]).concat(Object.values(secCov)).map((u) => ["", covUrl(u)])
+  : t.type === "libri" ? t.items.filter(hasCov).map((i) => [i.title, httpsUrl(i.cover) || `https://covers.openlibrary.org/b/isbn/${isbnOf(i)}-M.jpg?default=false`])
+  : t.type === "pringles" ? t.items.map((i) => [i.text, prImg(i)])
+  : t.type === "pokemon" ? t.items.map((i) => [i.n, pkImg(i, true)])
+  : t.type === "pkcarte" ? t.items.flatMap((i) => Object.values(i.c || {}).map((c) => [c.n || "", pcImg(c)]))
+  : t.type === "stadi" ? t.items.map((i) => [i.n, stImg(i)])
+  : t.type === "partite" ? t.items.flatMap((i) => [i.h, i.a].map((x) => [paN(x?.n || ""), httpsUrl(x?.l)]))
+  : t.tiers ? t.items.flatMap((i) => [i, ...(i.sequels || [])]).flatMap((i) => (i.links || []).map((x) => [i.title, httpsUrl(x.cover)])) : [];
+  return [...new Map(l.filter(([, u]) => u).map((x) => [x[1], x])).values()]; };
+const covSrc = (id) => (id === "mie" || id === "loghi" ? id : db.trackers.find((t) => t.id === id));
+function renderCovPick() {
+  const p = covPick, srcs = [["mie", "Le tue immagini"], ["loghi", "Loghi delle app"], ...db.trackers.map((t) => [t.id, t.name])].filter(([id]) => covList(covSrc(id)).length);
+  if (!srcs.some(([id]) => id === p.src)) p.src = srcs.find(([id]) => id !== "mie" && id !== "loghi")?.[0] || srcs[0]?.[0] || "";
+  $("#pick").innerHTML = `<form class="sheet" method="dialog"><h2>Riquadro</h2>
+    <div id="cov-col"></div>
+    <div class="f"><span>Una tua immagine</span><div class="cov-mine"><label class="tonal lb-imp">📁 Dal dispositivo<input type="file" id="cov-file" accept="image/*" hidden></label></div></div>
+    <label class="f"><span>Oppure il link (https://…)</span><span class="ml-r"><input id="cov-url" class="num" inputmode="url" placeholder="https://…" autocomplete="off"><button type="button" class="tonal small" data-act="cov-url">Usa</button></span></label>
+    ${srcs.length ? `<div class="cov-find"><label class="f"><span>Oppure scegli tra quelle di</span><select id="cov-src">${srcs.map(([id, n]) => `<option value="${esc(id)}" ${id === p.src ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+    <label class="f"><span>Cerca per nome</span><input id="cov-q" value="${esc(p.q)}" autocomplete="off"></label></div><div id="cov-res"></div>` : ""}
+    <div class="actions">${covUrl(secCov[p.k]) ? `<button type="button" class="text danger" data-act="cov-auto">${p.k[0] === "x" ? "Togli il riquadro" : "↺ Rimetti quella di prima"}</button>` : ""}<span class="grow"></span><button type="button" class="text" data-act="cov-close">Fatto</button></div></form>`;
+  covCol();
+  if (srcs.length) covRes();
+}
+// Il riquadro com'è adesso, il suo colore di sfondo (solo quelli colorati) e la posizione dell'immagine scelta
+const covTile = () => [...covBox(secPh.t, secCov).box.children].find((x) => x.dataset.ck === covPick.k);
+const covShow = () => { dlg.dataset.dirty = "1"; $(".cov-one").innerHTML = covTile().outerHTML; secPrev(); };
+function covCol() {
+  const p = covPick, e = covTile(), u = covUrl(secCov[p.k]), c = dtCol(secCov, "c:" + p.k), tinta = e?.matches(".cat-tile");
+  $("#cov-col").innerHTML = !e ? "" : `<div class="tier-edit dt-col"><span class="card-covers cov-one">${e.outerHTML}</span>${tinta ? `<input type="color" id="cov-c" aria-label="Colore di sfondo"><span class="grow">Colore di sfondo</span>
+    <button type="button" class="tonal small" data-act="cov-c0" aria-label="Colore di sfondo: automatico" ${c ? "" : "disabled"}>↺ Automatico</button>` : ""}</div><div id="cov-pos"></div>`;
+  if (tinta) { $("#cov-c").style.color = getComputedStyle($(".cov-one .cat-tile")).getPropertyValue("--c"); $("#cov-c").value = c || cssHex($("#cov-c")); } // senza scelta: quello di adesso
+  p.pos = covPos(secCov, p.k);
+  if (!u) return;
+  if (p.pos) return covCurs();
+  const im = new Image(); // servono le proporzioni dell'immagine
+  im.onload = () => { if (covPick !== p || covUrl(secCov[p.k]) !== u || !im.naturalWidth) return;
+    const ar = Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000, r = ar / (62 / 92); // 62×92 = dentro il bordo del riquadro
+    p.pos = { z: covFit(u) ? Math.round(100 * Math.min(r, 1 / r)) : 100, x: 50, y: 50, ar }; covCurs(); };
+  im.src = covSrcOf(u);
+}
+const covCurs = () => { $("#cov-pos").innerHTML = `${["z", "x", "y"].map((k) => `<label class="f"><span>${PH_L[k][0]}${PH_L[k][1] ? ` <b data-cp-v="${k}">${phNum(covPick.pos, k)}%</b>` : ""}</span>
+      <input type="range" data-cp="${k}" min="${PH_R[k][0]}" max="${PH_R[k][1]}" value="${phNum(covPick.pos, k)}"></label>`).join("")}
+    <div><button type="button" class="tonal small" data-act="cov-p0">↺ Rimetti com'era</button></div>`; };
+// Copertine dei libri: se Open Library non ce l'ha si prova Google Libri, come in Libreria. covAlt = indirizzo → quello che va ("" = nessuno), finché l'app è aperta
+const covAlt = new Map(), gBook = (isbn) => `https://books.google.com/books/content?vid=ISBN${isbn}&printsec=frontcover&img=1&zoom=1`;
+const gNone = (im) => im.naturalWidth < 60 || (im.naturalWidth === 128 && im.naturalHeight === 170); // Google senza copertina dà "image not available", sempre 128×170
+const covBtn = ([n, u]) => `<button type="button" class="pc-pick ${secCov[covPick.k] === u ? "on" : ""}" data-act="cov-take" data-u="${esc(u)}" title="${esc(n)}">${covImg(u)}${n ? `<small>${esc(n)}</small>` : ""}</button>`;
+function covRes() {
+  const p = covPick, w = p.q.toLowerCase().split(/\s+/).filter(Boolean);
+  p.l = covList(covSrc(p.src)).map(([n, u]) => [n, covAlt.get(u) ?? u]).filter(([n, u]) => u && w.every((x) => n.toLowerCase().includes(x))); p.at = 0;
+  $("#cov-res").innerHTML = `<div class="pc-grid cov-grid"></div><div id="cov-more"></div>`; covMore(60);
+}
+function covMore(n) { // altre n immagini in fondo, senza toccare quelle già in vista
+  const p = covPick, g = $(".cov-grid"); g.insertAdjacentHTML("beforeend", p.l.slice(p.at, p.at + n).map(covBtn).join("")); p.at = Math.min(p.l.length, p.at + n);
+  $("#cov-more").innerHTML = p.at < p.l.length ? `<button type="button" class="tonal" data-act="cov-more">Mostra altre (${p.l.length - p.at})</button>` : g.children.length ? "" : `<p class="sub">${p.l.length ? "Nessuna immagine trovata per questi titoli." : "Nessuna immagine con questo nome."}</p>`;
+}
+function covMiss(im) { // immagine che non c'è: si prova Google Libri, se no al suo posto entra la prossima
+  const b = im.closest("button"), u = b.dataset.u, isbn = u.match(/covers\.openlibrary\.org\/b\/isbn\/([\dX]+)-/i)?.[1];
+  if (isbn) { b.dataset.o = u; b.dataset.u = im.src = gBook(isbn); return; }
+  if (navigator.onLine) covAlt.set(b.dataset.o || u, "");
+  b.remove(); covMore(1);
+}
+const covSet = (u) => { const k = covPick.k; if (u) secCov[k] = u; else delete secCov[k]; delete secCov["p:" + k]; dlg.dataset.dirty = "1"; secPrev();
+  if (!u && k[0] === "x") return $("#pick").close(); // il riquadro aggiunto non c'è più
+  renderCovPick(); $("#pick").scrollTop = 0; }; // resta aperta: ora si può spostare e ingrandire
+// Immagine dal dispositivo: rimpicciolita, intera così si può spostare (il riquadro è 66×96, qui il triplo; lato lungo al massimo 576), così pesa pochi KB e si sincronizza con gli altri dati
+async function covFile(f) {
+  const b = await createImageBitmap(f), s = Math.min(Math.max(198 / b.width, 288 / b.height), 576 / Math.max(b.width, b.height)), W = Math.max(1, Math.round(b.width * s)), H = Math.max(1, Math.round(b.height * s));
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, W, H);
+  return c.toDataURL("image/jpeg", 0.82);
+}
+$("#pick").addEventListener("error", (e) => { if (e.target.matches?.(".cov-grid img")) covMiss(e.target); }, true);
+$("#pick").addEventListener("load", (e) => { const im = e.target, b = im.matches?.(".cov-grid img") && im.closest("button");
+  if (!b || !b.dataset.u.startsWith("https://books.google.com/")) return;
+  if (gNone(im)) covMiss(im); else if (b.dataset.o) covAlt.set(b.dataset.o, b.dataset.u); }, true);
+$("#pick").addEventListener("input", (e) => { // si aggiorna solo il riquadro: selettore del colore e cursori restano aperti
+  const k = e.target.dataset.cp, p = covPick?.pos;
+  if (e.target.id === "cov-c") { secCov["c:" + covPick.k] = e.target.value; $('[data-act="cov-c0"]').disabled = false; }
+  else if (k) { p[k] = +e.target.value; secCov["p:" + covPick.k] = [p.z, p.x, p.y, p.ar].join(","); const v = $(`[data-cp-v="${k}"]`); if (v) v.textContent = p[k] + "%"; }
+  else return;
+  covShow();
+});
+$("#pick").addEventListener("input", (e) => { if (e.target.id === "cov-q") { covPick.q = e.target.value; covRes(); } });
+$("#pick").addEventListener("change", async (e) => {
+  if (e.target.id === "cov-src") { covPick.src = e.target.value; covRes(); }
+  if (e.target.id !== "cov-file" || !e.target.files[0]) return;
+  try { covSet(await covFile(e.target.files[0])); } catch { ask("Non riesco ad aprire questa immagine: prova con un file JPG o PNG.", { cancel: null }); }
+});
 dlg.addEventListener("input", (e) => {
   const k = e.target.dataset.ph;
   if (!k) return;
   secPh[k] = +e.target.value;
-  $(".sec-prev").innerHTML = photoHtml(secPh.img, secPh);
+  $(".sec-prev").innerHTML = secPrevHtml();
   const v = $(`[data-ph-v="${k}"]`); if (v) v.textContent = secPh[k] + PH_L[k][1];
 });
 let lookTimer = 0;
@@ -1341,23 +1540,47 @@ const act = {
   "sec-edit"(b) { // nome e foto (link https) di una sezione; si torna alle Impostazioni (Progetti, 20/12/2026)
     const t = db.trackers.find((x) => x.id === b.dataset.id);
     if (!t) return;
-    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Sezione «${esc(t.name)}»</h2>
-      <label class="f"><span>Nome</span><input id="sec-name" value="${esc(t.name)}" autocomplete="off"></label>
-      <label class="f"><span>Foto (link https di un'immagine)</span><input id="sec-img" type="url" value="${esc(t.img || "")}" placeholder="https://…" autocomplete="off"></label>
-      <p class="sub">In home la foto prende il posto delle copertine. Vuoto = come prima.</p>
+    const o = (secCat = t.cats?.find((x) => x.id === b.dataset.cat) || null) || t; secIn = !!b.dataset.in; // una sezione o la scheda di una sua categoria; secIn = aperta da 🎨 dentro la sezione
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${secCat ? "Scheda" : "Sezione"} «${esc(o.name)}»</h2>
+      <label class="f"><span>Nome</span><input id="sec-name" value="${esc(o.name)}" autocomplete="off"></label>
+      <label class="f"><span>Foto (link https di un'immagine)</span><input id="sec-img" type="url" value="${esc(o.img || "")}" placeholder="https://…" autocomplete="off"></label>
+      <p class="sub">La foto sta sopra, al posto delle copertine, a lato o su tutta la scheda. Vuoto = nessuna foto.</p>
       <div class="sec-prev"></div><div id="sec-ph"></div>
-      <div class="actions"><button type="button" class="text" data-act="settings">Annulla</button><span class="grow"></span>
+      <h3>Scritte della scheda</h3><div id="sec-dt"></div>
+      <h3>Immagini e colori dei riquadri</h3><div id="sec-cov"></div>
+      <div class="actions"><button type="button" class="text" data-act="sec-back">Annulla</button><span class="grow"></span>
         <button type="button" class="filled" data-act="sec-save" data-id="${esc(t.id)}">Salva</button></div></form>`;
-    secPh = { ...PH0, ...t.ph, img: httpsUrl(t.img), ar: t.ph?.ar || 0 }; secPrev();
+    secPh = { ...PH0, ...o.ph, t: secCat ? catView(t, o, catItems(t, o)) : t, src: t.id, img: httpsUrl(o.img), ar: o.ph?.ar || 0 }; secCov = { ...o.cov }; secDt = { ...o.dt }; secPrev(); secDts();
   },
+  "sec-back"() { delete dlg.dataset.dirty; secIn ? renderTrackLook() : renderSettings(); },
+  "cov-pick"(b) { covPick = { k: b.dataset.ck, src: secPh.src === "progetti" ? "loghi" : secPh.src, q: "" }; $("#pick").onclick = null; renderCovPick(); $("#pick").showModal(); },
+  "cov-take"(b) { covSet(covUrl(b.dataset.u)); },
+  "cov-more"() { covMore(60); },
+  "cov-auto"() { covSet(""); },
+  "cov-c0"() { delete secCov["c:" + covPick.k]; dlg.dataset.dirty = "1"; secPrev(); covCol(); },
+  "cov-p0"() { delete secCov["p:" + covPick.k]; covShow(); covCol(); },
+  "cov-close"() { $("#pick").close(); },
+  async "cov-url"() {
+    const u = httpsUrl($("#cov-url").value.trim().replace(/^http:\/\//, "https://")), im = new Image();
+    if (!u) return ask("Il link dell'immagine deve cominciare con https://", { cancel: null });
+    im.src = u;
+    try { await im.decode(); } catch { return ask("L'immagine non si carica: controlla il link (o la connessione).", { cancel: null }); }
+    if ($("#pick").open) covSet(u);
+  },
+  "sec-pos"(b) { secPh.side = b.dataset.v === "side"; secPh.full = b.dataset.v === "full"; dlg.dataset.dirty = "1"; secPrev(); secDts(); },
+  "sec-dtc"(b) { delete secDt[b.dataset.k]; dlg.dataset.dirty = "1"; secPrev(); secDts(); },
+  "sec-dt0"() { secDt = {}; dlg.dataset.dirty = "1"; secPrev(); secDts(); },
   "sec-ph0"() { Object.assign(secPh, PH0); dlg.dataset.dirty = "1"; secPrev(); },
   async "sec-save"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id), name = $("#sec-name").value.trim(), raw = $("#sec-img").value.trim(), img = httpsUrl(raw.replace(/^http:\/\//, "https://"));
     if (!t) return;
-    if (!name) return ask("Scrivi il nome della sezione.", { cancel: null });
+    if (!name) return ask("Scrivi il nome.", { cancel: null });
     if (raw && !img) return ask("Il link della foto deve cominciare con https://", { cancel: null });
-    const { z, x, y, h, ar } = secPh;
-    t.name = name; t.img = img; t.ph = img && ar && Object.keys(PH0).some((k) => secPh[k] !== PH0[k]) ? { z, x, y, h, ar } : null; t.metaU = Date.now(); persist(); render(); renderSettings(); toast("Salvato ✓");
+    const { z, x, y, h, pw, fh, tr, ar, side, full } = secPh;
+    const o = t.cats?.find((x) => x.id === secCat?.id) || t;
+    o.name = name; o.img = img; o.ph = img && ar && (side || full || Object.keys(PH0).some((k) => secPh[k] !== PH0[k])) ? { z, x, y, h, pw, fh, tr, ar, side: !!side, full: !!full } : null; o.cov = Object.keys(secCov).length ? secCov : null; o.dt = dtVal(secDt); t[o === t ? "metaU" : "catsU"] = Date.now(); persist(); render();
+    if (secIn) { const h = $("header.bar h1"); if (h) h.textContent = t.name; renderTrackLook(); } else renderSettings();
+    toast("Salvato ✓");
   },
   "home-tog"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id);
@@ -1452,9 +1675,8 @@ function contoCard(t) {
   const k = nowMonth(), open = contoStart(t), now = monthCalc(t, k).by, all = {};
   for (const i of t.items) all[i.cat] = (all[i.cat] || 0) + i.amount;
   const top = t.cats.filter((x) => !x.kind).sort((a, b) => (now[b.id] || 0) - (now[a.id] || 0) || (all[b.id] || 0) - (all[a.id] || 0)).slice(0, 6);
-  return `<span class="card-covers">${top.map((x) => `<span class="cat-tile" style="--c:${col(x.color)}" title="${esc(x.name)}">${catIcon(x)}</span>`).join("")}</span>
-    <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${open < k ? `<b>${esc(mName(open))} da chiudere</b>` : esc(mName(k))}</span>`;
+  return `<span class="card-covers">${top.map((x) => `<span class="cat-tile" data-ck="${esc(x.id)}" style="--c:${col(x.color)}" title="${esc(x.name)}"><span>${catIcon(x)}</span></span>`).join("")}</span>
+    ${cardTxt(t)}`;
 }
 
 let payDate = "", payCat = "";
@@ -1827,19 +2049,34 @@ dlg.addEventListener("close", () => { draft = null; tdraft = null; pdraft = null
    Tracker type "todo": items:[{id,text,done,due:"AAAA-MM-GG"|"",wait,c (creata, ms),u}] + deleted (come le serie: vince u più recente). */
 const todoSort = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.c || 0) - (b.c || 0);
 // Riquadro colorato della home (come Estratto conto e Settimana), con un numero sotto l'icona
-const tile = (c, icon, n, title, cls = "") => `<span class="cat-tile ${cls}" ${c ? `style="--c:${c}"` : ""} title="${esc(title)}"><span>${icon}</span>${n !== "" ? `<small class="tile-n">${n}</small>` : ""}</span>`;
+const tile = (c, icon, n, title, cls = "", k = title) => `<span class="cat-tile ${cls}" data-ck="${esc(k)}" ${c ? `style="--c:${c}"` : ""} title="${esc(title)}"><span>${icon}</span>${n !== "" ? `<small class="tile-n">${n}</small>` : ""}</span>`;
 function todoCard(t) {
   const open = t.items.filter((i) => !i.done), late = open.filter((i) => i.due && i.due < ymd()).length, next = t.proj ? open.filter((i) => i.stage === "next").length : 0;
   const byCat = [...t.cats, { id: "", name: tdw(t).none, color: "" }].map((x) => [x, open.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id).length]).filter(([x, n]) => n || x.id);
   const tiles = [
     ...(t.proj && next ? [tile("var(--mp)", "▶", next, "Nel prossimo prompt")] : []),
     ...(late ? [tile("var(--wb)", "⏰", late, "Scadute")] : []),
-    ...byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : t.names ? "📋" : "☑", n, x.name, x.id ? "" : "none")),
+    ...byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : t.names ? "📋" : "☑", n, x.name, x.id ? "" : "none", x.id || "none")),
   ];
   return `<span class="card-covers">${tiles.join("") || tile("", t.names ? "📋" : "✓", "", "Vuoto", "none")}</span>
-    <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${t.names ? `${open.length} ${open.length === 1 ? "nome" : "nomi"}` : `${open.length} da fare${next ? ` · ${next} nel prossimo prompt` : ""}${late ? ` · <b>${late} ${late === 1 ? "scaduta" : "scadute"}</b>` : ""}`}</span>`;
+    ${cardTxt(t)}`;
 }
+// Schede delle categorie dentro Cose da fare, Liste e Libreria: come quelle della home, con foto e immagini loro (img, ph, cov nella categoria)
+const catItems = (t, x) => (t.type === "libri" ? t.items : t.items.filter((i) => !i.done).sort(todoSort)).filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id);
+function catRaw(t, x, l) {
+  const tl = (none) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : none, "", x.name, x.id ? "" : "none", x.id || "none");
+  if (t.type === "libri") return `<span class="card-covers lb-peek">${[...l].sort((a, b) => hasCov(b) - hasCov(a) || (b.added || "").localeCompare(a.added || "")).slice(0, 10).map((i) => coverHtml(i, "mini")).join("") || tl("📚")}</span>
+      ${cardTxt(x)}`;
+  return `<span class="card-covers">${tl(t.names ? "📋" : "☑")}
+        <span class="cat-peek">${l.slice(0, 4).map((i) => `<span>${t.names ? "" : "☐ "}${esc(i.text)}</span>`).join("") || `<span class="sub">Vuota</span>`}</span></span>
+      ${cardTxt(x)}`;
+}
+const catView = (t, x, l) => ({ ...x, raw: (v) => catRaw(t, v, l), dets: () => (t.type === "libri" ? [["n", "Numero di elementi", () => nOf(l.length, "elemento", "elementi")], ...lbDets(l)]
+  : t.names ? [["n", "Numero di nomi", () => nOf(l.length, "nome", "nomi")]] : [["n", "Quante da fare", () => `${l.length} da fare`], ["late", "Scadute", () => lateTxt(l)], ["due", "Prossima scadenza", () => dueTxt(l), false],
+    ["done", "Quante fatte", () => nOf(t.items.filter((i) => i.done && i.cat === x.id).length, "fatta", "fatte"), false]]) });
+const catCard = (t) => ([x, l]) => { const v = catView(t, x, l); return `<button type="button" ${cardAttr(v)} data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>${cardIn(v)}</button>`; };
+// Il pallino del colore di una categoria, o il suo logo se in home il suo riquadro ha un'immagine scelta (es. i loghi delle app in Progetti)
+const catDot = (t, id, c) => { const u = covUrl(t.cov?.[id || "none"]); return u ? `<img class="cat-logo" src="${esc(u)}" alt="">` : `<span class="dot" style="--c:${col(c) || "var(--muted)"}"></span>`; };
 let odraft = null;
 function renderTodo() {
   const t = tr();
@@ -1866,12 +2103,12 @@ function renderTodo() {
     : `<li class="todo-row"><button class="td-check ${i.done ? "on" : ""}" data-act="td-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.done}"
       aria-label="${i.done ? "Da rifare" : "Fatto"}: ${esc(i.text)}">✓</button>
     <button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w"><b>${n >= 0 ? `<span class="td-n">${n + 1}.</span> ` : ""}${esc(i.text)}</b>${i.due || i.wait || i.tags?.length || (i.done && tcat(i)) ? `<small>${tags(i)}${[
-      i.done && tcat(i) ? `<span class="dot" style="--c:${col(tcat(i).color)}"></span>${esc(tcat(i).name)}` : "",
+      i.done && tcat(i) ? `${catDot(t, i.cat, tcat(i).color)}${esc(tcat(i).name)}` : "",
       i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button>${link(i)}</li>`;
   // Con delle categorie, le cose da fare stanno in gruppi (nell'ordine delle categorie, poi quelle senza)
   const nOpen = (id) => t.items.filter((i) => !i.done && (id === null || catId(i) === id) && (tg === null || i.tags?.includes(tg))).length;
   const vbtn = (id, label, c) => `<button type="button" class="fchip ${vc === id ? "on" : ""}" aria-pressed="${vc === id}" data-act="td-view" data-v="${id === null ? "*" : esc(id)}">${
-    c !== undefined ? `<span class="dot" style="--c:${col(c) || "var(--muted)"}"></span>` : ""}${esc(label)} <small>${nOpen(id)}</small></button>`;
+    c !== undefined ? catDot(t, id, c) : ""}${esc(label)} <small>${nOpen(id)}</small></button>`;
   const views = t.cats.length ? (setTimeout(hsAll), `<div class="hscroll td-views"><button type="button" class="hs-btn hs-l" data-act="hs" data-d="-1" aria-label="Categorie precedenti">‹</button>
     <div class="fchips" role="group" aria-label="Vista">${vbtn(null, "Tutte")}${t.cats.map((x) => vbtn(x.id, x.name, x.color)).join("")}${
       vc === "" || nOpen("") ? vbtn("", W.none, "") : ""}</div>
@@ -1885,13 +2122,7 @@ function renderTodo() {
   const groups = t.cats.length && vc === null ? [...t.cats, { id: "", name: W.none, color: "" }].map((x) => [x, open.filter((i) => (tcat(i)?.id || "") === x.id)]).filter(([x, l]) => l.length || (x.id && !t.proj && tg === null)) : [[null, open]]; // le tessere vuote si vedono (non filtrando per tag)
   if (t.proj) { $("#todo").innerHTML = views + tagRow + projBoard(t, open, done, tcat, vc === null); return; }
   // Con le categorie e "Tutte": una scheda per categoria, come quelle della home (tocca = solo quella categoria; tieni premuto e trascina = sposta)
-  const catCard = ([x, l]) => { const lt = l.filter((i) => i.due && i.due < ymd()).length;
-    return `<button type="button" class="card cat-card" style="--c:${col(x.color) || "var(--m4)"}" data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>
-      <span class="card-covers">${tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : t.names ? "📋" : "☑", "", x.name, x.id ? "" : "none")}
-        <span class="cat-peek">${l.slice(0, 4).map((i) => `<span>${t.names ? "" : "☐ "}${esc(i.text)}</span>`).join("") || `<span class="sub">Vuota</span>`}</span></span>
-      <span class="card-name">${esc(x.name)}</span>
-      <span class="card-sub">${t.names ? `${l.length} ${l.length === 1 ? "nome" : "nomi"}` : `${l.length} da fare`}${lt ? ` · <b>${lt} ${lt === 1 ? "scaduta" : "scadute"}</b>` : ""}</span></button>`; };
-  $("#todo").innerHTML = `${views}${tagRow}${open.length ? (groups[0][0] ? `<div class="home cat-cards" data-sort="cats">${groups.map(catCard).join("")}</div>` : groups.map(([, l]) => `<ol class="pays todo">${l.map((i) => row(i, -1)).join("")}</ol>`).join("")) : `<ol class="pays todo"><li class="sub">${t.names ? "Ancora nessun nome: scrivilo qui sopra." : "Niente da fare 🎉"}</li></ol>`}
+  $("#todo").innerHTML = `${views}${tagRow}${open.length ? (groups[0][0] ? `<div class="home cat-cards" data-sort="cats">${groups.map(catCard(t)).join("")}</div>` : groups.map(([, l]) => `<ol class="pays todo">${l.map((i) => row(i, -1)).join("")}</ol>`).join("")) : `<ol class="pays todo"><li class="sub">${t.names ? "Ancora nessun nome: scrivilo qui sopra." : "Niente da fare 🎉"}</li></ol>`}
     ${done.length ? `<details class="cats-box done-box"><summary>Fatte (${done.length})</summary><ol class="pays todo">${done.map((i) => row(i, -1)).join("")}</ol>
       <div class="actions"><span class="grow"></span><button class="text danger" data-act="td-clear">Togli le fatte</button></div></details>` : ""}`;
 }
@@ -1957,7 +2188,7 @@ const prCat = () => (PR_CATS.some(([k]) => k === pref.prCat) ? pref.prCat : null
 function pringlesCard(t) {
   const own = t.items.filter((i) => i.have), n = own.length;
   return `<span class="card-covers">${own.slice(0, 4).map((i) => `<img src="${esc(prImg(i))}" alt="" loading="lazy">`).join("") || tile("#e53935", "🥫", n, "Le hai")}</span>
-    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${n} gusti su ${t.items.length}</span>`;
+    ${cardTxt(t)}`;
 }
 // Tessera verticale: foto della confezione (sotto c'è il nome, se la foto non si carica), nome; quelle che mancano in bianco e nero
 const prTile = (i) => `<div class="pr-tile ${i.have ? "" : "miss"}"><button type="button" class="pr-tog" data-act="pr-tog" data-id="${esc(i.id)}" aria-pressed="${!!i.have}"
@@ -2076,7 +2307,7 @@ function pokemonCard(t) {
   const seen = new Set(), top = t.items.filter((i) => pkVotes(t, i).length >= 3).sort((a, b) => pkAvg(t, b) - pkAvg(t, a)).filter((i) => i.dex && !seen.has(i.dex) && seen.add(i.dex)).slice(0, 4); // forme dello stesso Pokémon: una volta
   const all = pkMean(t.items.flatMap((i) => pkVotes(t, i)));
   return `<span class="card-covers pk-covers">${top.map((i) => pkImg(i) ? `<img src="${esc(pkImg(i))}" alt="" loading="lazy">` : "").join("") || tile("#e53935", "⚡", t.items.length, "Pokémon")}</span>
-    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} Pokémon · media ${pkNum(all)}</span>`;
+    ${cardTxt(t)}`;
 }
 /* Tutto il Pokédex di PokeAPI è nell'elenco (chiesto il 21/12/2026): all'apertura della sezione (una volta per sessione, elenco riletto
    ogni 7 giorni) le specie che mancano si aggiungono da sole, senza voti, con id fisso pk-d<numero> (niente doppioni tra dispositivi). */
@@ -2340,7 +2571,7 @@ const stImg = (i) => httpsUrl(i.img) || "";
 function stadiCard(t) {
   const l = [...t.items].sort((a, b) => (stTot(t, b) ?? -1) - (stTot(t, a) ?? -1)), ph = l.filter(stImg).slice(0, 4);
   return `<span class="card-covers">${ph.map((i) => `<img src="${esc(stImg(i))}" alt="" loading="lazy">`).join("") || tile("#2e7d32", "🏟️", t.items.length, "Stadi")}</span>
-    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} stadi${l[0] ? " · il migliore: " + esc(l[0].n) : ""}</span>`;
+    ${cardTxt(t)}`;
 }
 function renderStadi() {
   const t = tr(), tab = pref.stTab === "stat" ? "stat" : "list";
@@ -2591,7 +2822,7 @@ function paStats(items) {
 function partiteCard(t) {
   const last = t.items.filter(paPlayed).sort((a, b) => (b.date > a.date ? 1 : -1))[0];
   return `<span class="card-covers">${tile("#2e7d32", "⚽", t.items.length, "Partite viste")}</span>
-    <span class="card-name">${esc(t.name)}</span><span class="card-sub">${t.items.length} partite${last ? ` · ultima: ${esc(paN(last.h.n))} ${last.hs ?? ""}:${last.as ?? ""} ${esc(paN(last.a.n))}` : ""}</span>`;
+    ${cardTxt(t)}`;
 }
 // Filtri di «Le mie» e delle statistiche (pref.paF, per dispositivo) e ordine dell'elenco (pref.paSort)
 const PA_SORT = [["new", "Più recenti"], ["old", "Meno recenti"], ["comp", "Competizione"], ["gol", "Più gol"]];
@@ -2877,8 +3108,7 @@ function ciboCard(t) {
   const oggi = MEALS.map(([k]) => pastoSt(t, pastoOf(t, todayIdx(), k))), ms = oggi.includes("out") ? "bad" : oggi.includes("low") ? "mid" : "good";
   return `<span class="card-covers">${tile("#2196f3", "🛒", sp.length, "Da comprare")}${tile("", "🏠", fin || "✓", "Dispensa", outN ? "bad" : fin ? "mid" : "good")}${
     tile("", "📅", DAYS[todayIdx()].slice(0, 3), "Menù di oggi", ms)}</span>
-    <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${sp.length} da comprare${fin ? ` · ${fin} da ricomprare in dispensa` : ""}</span>`;
+    ${cardTxt(t)}`;
 }
 function renderCibo() {
   const t = tr(), tab = ["spesa", "disp", "menu"].includes(pref.ciboTab) ? pref.ciboTab : "spesa";
@@ -3088,7 +3318,7 @@ function projBoard(t, open, done, tcat, all) {
   const btn = (i, to, ic, label) => `<button type="button" class="x b-move" data-act="td-stage" data-id="${esc(i.id)}" data-to="${to}" title="${label}" aria-label="${label}: ${esc(i.text)}">${ic}</button>`;
   const card = (i, n, btns) => `<li class="todo-row bcard"><button class="pay td-text" data-act="td-edit" data-id="${esc(i.id)}"><span class="pay-w">
       <b>${n >= 0 ? `<span class="td-n">${n + 1}.</span> ` : ""}${esc(i.text)}</b>${(all && tcat(i)) || i.due || i.wait ? `<small>${[
-      all && tcat(i) ? `<span class="dot" style="--c:${col(tcat(i).color)}"></span>${esc(tcat(i).name)}` : "",
+      all && tcat(i) ? `${catDot(t, i.cat, tcat(i).color)}${esc(tcat(i).name)}` : "",
       i.due ? `<span class="${!i.done && i.due < ymd() ? "danger" : ""}">entro ${esc(showDate(i.due))}</span>` : "", i.wait ? `in attesa di ${esc(i.wait)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button>
     <span class="b-btns">${btns(i)}</span></li>`;
   const col3 = (cls, title, l, btns, empty, extra = "") => `<section class="bcol ${cls}"><h3 class="td-cat">${title} <small>(${l.length})</small></h3>
@@ -3165,7 +3395,7 @@ Object.assign(act, {
   "tcats-save"() {
     const t = tr(), now = Date.now();
     if (tdraft.some((x) => !x.name.trim())) return ask(t.proj ? "Dai un nome a ogni progetto (o toglilo con ×)." : "Dai un nome a ogni categoria (o toglila con ×).", { cancel: null });
-    t.cats = tdraft.map(({ id, name, color }) => ({ id, name: name.trim(), color })); t.catsU = now;
+    t.cats = tdraft.map((x) => ({ ...x, name: x.name.trim() })); t.catsU = now;
     for (const i of t.items) if (i.cat && !t.cats.some((x) => x.id === i.cat)) { i.cat = ""; i.u = now; } // categoria tolta: "Senza categoria"
     persist(); dlg.close(); render();
   },
@@ -3209,7 +3439,7 @@ const coverHtml = (i, cls = "") => { const src = httpsUrl(i.cover) || (isbnOf(i)
 document.addEventListener("error", (e) => {
   const im = e.target;
   if (!im.classList?.contains("lb-cov")) return;
-  if (im.dataset.isbn && !im.dataset.g) { im.dataset.g = 1; im.src = `https://books.google.com/books/content?vid=ISBN${im.dataset.isbn}&printsec=frontcover&img=1&zoom=1`; } else covGone(im);
+  if (im.dataset.isbn && !im.dataset.g) { im.dataset.g = 1; im.src = gBook(im.dataset.isbn); } else covGone(im);
 }, true);
 // Libri senza copertina trovata (per dispositivo): nelle schede delle collezioni vanno dopo quelli con l'immagine
 const KNOCOV = "fulltrak-senzacopertina", noCov = new Set(JSON.parse(localStorage.getItem(KNOCOV) || "[]"));
@@ -3220,8 +3450,8 @@ function covGone(im) {
   noCov.add(c.dataset.k); localStorage.setItem(KNOCOV, JSON.stringify([...noCov]));
   if (c.parentNode?.classList.contains("lb-peek")) c.parentNode.append(c); // al suo posto entra il prossimo con l'immagine (se ce n'è)
 }
-// Google Libri senza copertina dà l'immagine "image not available" (sempre 128×170): si tiene il riquadro col titolo
-document.addEventListener("load", (e) => { const im = e.target; if (im.classList?.contains("lb-cov") && im.dataset.g && (im.naturalWidth < 60 || (im.naturalWidth === 128 && im.naturalHeight === 170))) covGone(im); }, true);
+// Google Libri senza copertina (gNone): si tiene il riquadro col titolo
+document.addEventListener("load", (e) => { const im = e.target; if (im.classList?.contains("lb-cov") && im.dataset.g && gNone(im)) covGone(im); }, true);
 // Collegamento a una serie di Anime & Manga: book.serie = id della serie (in un tracker "animanga")
 // Tipi con «📚 Libri» (di base Manga, Manhwa, Manhua): un libro collegato a una serie di quei tipi diventa letto (con solo l'anime no)
 const libT = (t) => (t.types.some((x) => "lib" in x) ? t.types.filter((x) => x.lib).map((x) => x.id) : ["M", "W", "H"]);
@@ -3277,9 +3507,8 @@ function libriCard(t) {
   // in home le copertine degli ultimi libri aggiunti (Progetti, 20/12/2026); senza copertine i riquadri delle collezioni
   const cov = [...t.items].filter(hasCov).sort((a, b) => (b.added || "").localeCompare(a.added || "") || (b.u || 0) - (a.u || 0)).slice(0, 6);
   return `<span class="card-covers${cov.length ? " lb-peek" : ""}">${cov.length ? cov.map((i) => coverHtml(i, "mini")).join("") // come nelle schede delle collezioni
-    : byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", n, x.name, x.id ? "" : "none")).join("") || tile("", "📚", "", "Vuota", "none")}</span>
-    <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${t.items.length} ${t.items.length === 1 ? "elemento" : "elementi"}${t.cats.length ? ` · ${t.cats.length} ${t.cats.length === 1 ? "collezione" : "collezioni"}` : ""}</span>`;
+    : byCat.slice(0, 6).map(([x, n]) => tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", n, x.name, x.id ? "" : "none", x.id || "none")).join("") || tile("", "📚", "", "Vuota", "none")}</span>
+    ${cardTxt(t)}`;
 }
 function renderLibri() {
   const t = tr(), vc = tdView(t);
@@ -3307,9 +3536,7 @@ function renderLibri() {
   if (!t.items.length) body = `<p class="sub lb-empty">La libreria è vuota. Su <b>libib.com</b>: Impostazioni → Esporta, scarica i file .csv delle tue collezioni e caricali qui con «📥 Importa da Libib». Oppure aggiungi un libro con «+ Aggiungi».</p>`;
   else if (vc === null && !lbQ.trim() && t.cats.length && !pref.lbNoLink && lbSt() === null) { // come la home di Libib: una scheda per collezione con le copertine degli ultimi aggiunti
     const groups = [...t.cats, { id: "", name: "Senza collezione", color: "" }].map((x) => [x, lbList(t, x.id)]).filter(([x, l]) => l.length || x.id);
-    body = `<div class="fchips lb-sorts">${filt}</div><div class="home cat-cards lb-cards" data-sort="cats">${groups.map(([x, l]) => `<button type="button" class="card cat-card" style="--c:${col(x.color) || "var(--m4)"}" data-act="td-view" data-v="${esc(x.id)}"${x.id ? ` data-drag="${esc(x.id)}"` : ""}>
-      <span class="card-covers lb-peek">${[...l].sort((a, b) => hasCov(b) - hasCov(a) || (b.added || "").localeCompare(a.added || "")).slice(0, 10).map((i) => coverHtml(i, "mini")).join("") || tile(x.id ? col(x.color) : "", x.id ? catIcon(x) : "📚", "", x.name)}</span>
-      <span class="card-name">${esc(x.name)}</span><span class="card-sub">${l.length} ${l.length === 1 ? "elemento" : "elementi"}</span></button>`).join("")}</div>`;
+    body = `<div class="fchips lb-sorts">${filt}</div><div class="home cat-cards lb-cards" data-sort="cats">${groups.map(catCard(t)).join("")}</div>`;
   } else { const l = lbList(t, vc); body = `${sorts}<p class="sub lb-n">${l.length} ${l.length === 1 ? "elemento" : "elementi"}</p>${l.length ? `<div class="lb-grid">${l.map(book).join("")}</div>` : `<p class="sub">Nessun elemento trovato.</p>`}`; }
   $("#libri").innerHTML = views + body;
 }
@@ -3571,9 +3798,8 @@ const wLvl = (s, v, k) => (v == null || !s.lvl ? "" : s.atLeast && k === mondayO
 const wVal = (s, v) => (v == null ? "–" : nIt(v) + (s.unit || ""));
 function weekCard(t) {
   const k = mondayOf(ymd()), c = weekCalc(t, k) || {}, sts = wStats(t).filter((s) => s.lvl), ok = sts.filter((s) => wLvl(s, c[s.id], k) === "good").length;
-  return `<span class="card-covers tight">${sts.map((s) => `<span class="cat-tile ${wLvl(s, c[s.id], k) || "none"}" title="${esc(s.label)}: ${esc(wVal(s, c[s.id]))}">${esc(s.icon)}</span>`).join("")}</span>
-    <span class="card-name">${esc(t.name)}</span>
-    <span class="card-sub">${esc(weekName(k))} · ${ok}/${sts.length} obiettivi</span>`;
+  return `<span class="card-covers tight">${sts.map((s) => `<span class="cat-tile ${wLvl(s, c[s.id], k) || "none"}" data-ck="${esc(s.id)}" title="${esc(s.label)}: ${esc(wVal(s, c[s.id]))}"><span>${esc(s.icon)}</span></span>`).join("")}</span>
+    ${cardTxt(t)}`;
 }
 // Tabella come il foglio HABIT: una riga per giorno, una colonna per pasto/scelta/voce, in fondo la riga dei totali della settimana
 function renderWeek() {
@@ -3903,7 +4129,7 @@ function merge(a, b) {
     const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
     const hw = (x.homeU || 0) >= (y.homeU || 0) ? x : y, lw = (x.look?.u || 0) >= (y.look?.u || 0) ? x : y;
     const mw = (x.metaU || 0) >= (y.metaU || 0) ? x : y; // nome e foto della sezione (Impostazioni)
-    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, name: mw.name, img: mw.img, ph: (x.metaU || 0) === (y.metaU || 0) ? x.ph ?? y.ph : mw.ph, metaU: mw.metaU, deleted,
+    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, name: mw.name, img: mw.img, ph: (x.metaU || 0) === (y.metaU || 0) ? x.ph ?? y.ph : mw.ph, cov: (x.metaU || 0) === (y.metaU || 0) ? x.cov ?? y.cov : mw.cov, dt: (x.metaU || 0) === (y.metaU || 0) ? x.dt ?? y.dt : mw.dt, metaU: mw.metaU, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
     if (x.type === "conto") { // categorie come blocco unico; i mesi (stipendio, chiuso) uno per uno
       const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y, months = { ...y.months };
@@ -4027,7 +4253,19 @@ window.FT_SELFTEST = () => {
   console.assert(qBuy({ qty: 2, unit: "kg", st: "low" }, { qty: 1, unit: "kg" }).qty === 3 && qBuy({ qty: 2, unit: "kg", st: "out" }, { qty: 1, unit: "kg" }).qty === 1 && qBuy({ qty: 2, unit: "g", st: "ok" }, { qty: 1, unit: "kg" }).unit === "kg", "cibo: comprato");
   { const g = recGroups([{ name: "a", rec: "Curry" }, { name: "b" }, { name: "c", rec: "curry" }, { name: "d", rec: "Arrosto" }]);
     console.assert(g.map(([n, l]) => n + l.length).join() === "Arrosto1,Curry2", "cibo: gruppi ricetta");
-    console.assert(!photoHtml("https://x/a.jpg").includes("ph\"") && photoHtml("https://x/a.jpg", { ar: 2, z: 999 }).includes("--z:3;"), "foto delle sezioni: misure");
+    console.assert(!photoHtml("https://x/a.jpg").includes("ph\"") && photoHtml("https://x/a.jpg", { ar: 2, z: 999 }).includes("style=\"height:96px;--ar:2;--z:3;"), "foto delle sezioni: misure");
+    console.assert(cardAttr({ img: "https://x/a.jpg", ph: { side: true, pw: 99 } }).includes("photo-side\" style=\"--pw:0.7") && cardAttr({ img: "https://x/a.jpg" }).includes("has-photo"), "foto delle sezioni: a lato");
+    console.assert(cardAttr({ img: "https://x/a.jpg", ph: { full: true, tr: 30 } }).includes("photo-full\" style=\"min-height:200px;--ta:0.7"), "foto delle sezioni: scheda intera");
+    { const t = { type: "partite", name: "P", items: [] }, h = (cov) => cardBody({ ...t, cov }), J = "data:image/jpeg;base64,AA==";
+      console.assert(h({ "Partite viste": J }).includes("tile-img") && h({ x0: "https://x/a.png" }).includes("https://x/a.png") && !h({ x0: "javascript:1" }).includes("javascript") && !covUrl("data:text/html;base64,AA=="), "immagini dei riquadri");
+      const L = { type: "todo", id: "liste", names: true, items: [], cats: [{ id: "a", name: "A", color: "#ff0000", cov: { a: J }, img: "https://x/a.jpg", ph: { side: true } }] }, c = catCard(L)([L.cats[0], []]);
+      console.assert(c.includes("cat-card photo-side") && c.includes("tile-img") && c.includes("cat-peek") && catDot({ cov: { a: J } }, "a", "").includes("cat-logo") && catDot({}, "a", "").includes("dot"), "schede delle categorie: foto e loghi");
+      const S = { ...stadiBlank(), dt: { ts: 150, on: { n: false, name: false }, txt: "<ciao>" } }, d = (dt) => cardTxt({ ...S, dt });
+      console.assert(!d(S.dt).includes("card-name") && d(S.dt).includes(">&lt;ciao&gt;<") && d().includes("0 stadi") && !d({ on: { name: false, n: false } }).trim() && cardAttr(S).includes("--ts:1.5") && d({ cn: "#ff0000", cs: "red;x" }).includes('card-name" style="color:#ff0000"') && !d({ cs: "red;x" }).includes("style") && dtVal({ cs: "#00ff00" })?.cs === "#00ff00" && dtVal({ on: {} }) === null && merge(normalize({ trackers: [{ ...S, metaU: 1 }] }), normalize({ trackers: [{ ...S, dt: null, metaU: 1 }] })).trackers.find((t) => t.id === S.id).dt?.ts === 150, "scritte delle schede");
+      const G = (c) => cardBody({ ...S, dt: null, cov: { "c:Stadi": c } });
+      console.assert(G("#123456").includes("--tb: #123456") && !G("red").includes("own-bg"), "colore dei riquadri");
+      const P = (p) => cardBody({ ...S, dt: null, cov: { Stadi: "https://x/a.png", "p:Stadi": p } });
+      console.assert(P("150,20,80,1.5").includes("--ar:1.5;--z:1.5;--x:0.2;--y:0.8") && P("999,0,0,1").includes("--z:3;") && !P('1,2,3,"x').includes("cov-ph"), "posizione delle immagini dei riquadri"); }
     const f = (u, ph) => normalize({ trackers: [{ ...ciboBlank(), metaU: u, ph }] }), m = merge(f(1, { z: 50, ar: 2 }), f(2, { z: 200, ar: 2 }));
     console.assert(m.trackers.find((x) => x.type === "cibo").ph.z === 200, "foto delle sezioni: unione");
     for (const [a, b] of [[f(3), f(3, { z: 70, ar: 2 })], [f(3, { z: 70, ar: 2 }), f(3)]]) // un dispositivo con la versione vecchia perde ph a parità di metaU: deve tornare

@@ -2,6 +2,27 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.16 — 22 dicembre 2026
+- Foto delle sezioni: in ⚙ → Sezioni → ✏️ scegli dove metterla.
+  «Sopra»: come prima, al posto dei riquadri.
+  «A lato»: occupa la destra della scheda e i riquadri restano; se lo spazio è poco se ne vedono meno, sempre della
+  stessa misura. Si sceglie la larghezza della foto.
+  «Intera»: riempie tutta la scheda, con nome e testo sopra la foto su una fascia trasparente. Si scelgono la trasparenza
+  della fascia e l'altezza della scheda.
+- Immagini dei riquadri: nella stessa finestra tocchi un riquadro della scheda e scegli la sua immagine: una tua (dal
+  dispositivo o con un link) o una di quelle già in FullTrak (copertine, libri, Pringles, Pokémon, carte, stemmi…), con
+  la ricerca per nome. Con «+» aggiungi un riquadro. I numeri restano sopra l'immagine; «Rimetti quella di prima» torna
+  al riquadro di sempre. Nella stessa finestra si cambia anche il colore di sfondo di ogni riquadro colorato; gli avvisi
+  gialli e rossi restano nel bordo. L'immagine che scegli si ingrandisce, si rimpicciolisce e si sposta nel riquadro, come
+  la foto della sezione.
+- Loghi delle app: tra le immagini da scegliere ci sono i loghi di FullTrak e Frugames, a misura di riquadro. Messi sui riquadri di Progetti, si
+  vedono anche dentro la sezione, al posto del pallino colorato.
+- Foto anche dentro le sezioni: con 🎨 in alto, sotto «Foto e immagini», cambi la foto della sezione senza passare da ⚙.
+  In Cose da fare, Liste e Libreria ogni scheda (categoria o collezione) può avere la sua foto e la sua immagine.
+- Scritte delle schede: nella stessa finestra, con o senza foto, scegli la grandezza delle scritte e cosa si vede: nome e
+  dettagli si tolgono, se ne aggiungono altri (per esempio quanto hai speso nel mese, i libri letti, i gol visti) e puoi
+  scrivere una frase tua. Si sceglie anche il colore del nome e quello dei dettagli. Con la foto «Intera» si regolano anche altezza e larghezza della fascia delle scritte.
+
 1.15 — 22 dicembre 2026
 - Cibo: anche nella spesa e nella dispensa si possono fare i gruppi ricetta. Quando aggiungi una voce scrivi il nome in
   «Ricetta (se serve)»: resta scritto, così aggiungi di fila tutti gli ingredienti. Le voci stanno insieme sotto il nome
