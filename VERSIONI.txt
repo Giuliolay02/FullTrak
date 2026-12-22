@@ -2,6 +2,10 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.14.1 — 22 dicembre 2026
+- Sincronizzazione più sicura: se i dati sono stati salvati da una versione più nuova di FullTrak, questa non li tocca e
+  ti avvisa di aggiornare l'app. Lo stesso vale quando importi un file.
+
 1.14 — 21 dicembre 2026
 - Nuova sezione Pokémon: i voti dati ai Pokémon con gli amici, con immagine, media e voto di ognuno. Si cerca per nome,
   si filtra per generazione, media, amico (votati / da votare) e forme (Mega, regionali…) e si ordina per numero, nome,

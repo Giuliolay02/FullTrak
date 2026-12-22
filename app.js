@@ -2,7 +2,8 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.14"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.14.1"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
 // Elenchi di cose "da una volta" (film, volumi unici): ognuna con nome, date, riviste/riletture e collegamento (solo per le date).
@@ -96,12 +97,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString("it-IT");
 
 function blank() {
-  return { app: "fulltrak", v: 1, trackers: [{ id: "animanga", type: "animanga", name: "Anime & Manga",
+  return { app: "fulltrak", v: FT_FORMAT, trackers: [{ id: "animanga", type: "animanga", name: "Anime & Manga",
     tiers: DEFAULT_TIERS.map(([name, color], i) => ({ id: "t" + i, name, color })), tiersU: 0, items: [], deleted: {} }] }; // tipi e ordinamenti: normalize
 }
 
 /* Completa i dati vecchi o importati; deve dare lo stesso risultato su ogni dispositivo (niente date nuove tranne che per le serie corrette). */
 function normalize(d) {
+  d.v = Math.max(d.v || 1, FT_FORMAT); // le conversioni da un formato all'altro vanno qui, prima di questa riga
   if (!d.trackers.some((t) => t.type === "conto")) d.trackers.push(contoBlank()); // 1.4: estratto conto (vuoto finché non lo usi o importi)
   if (!d.trackers.some((t) => t.type === "todo")) d.trackers.push(todoBlank()); // 1.4: cose da fare
   if (!d.trackers.some((t) => t.type === "week")) d.trackers.push(weekBlank()); // 1.4: settimana
@@ -168,6 +170,10 @@ function normalize(d) {
   }
   return d;
 }
+
+// Dati scritti da una versione più nuova di FullTrak: non si uniscono e non si salvano, se no qui si perderebbe ciò che questa versione non conosce.
+const isNewer = (d) => d?.v > FT_FORMAT;
+const NEWER = "i dati sono di una versione più nuova di FullTrak. Chiudi e riapri l'app con internet (anche due volte) per aggiornarla";
 
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
@@ -1124,6 +1130,7 @@ dlg.addEventListener("change", async (e) => {
   try {
     const data = JSON.parse(await e.target.files[0].text());
     if (data?.app !== "fulltrak" || !Array.isArray(data.trackers)) throw new Error("non è un file di FullTrak");
+    if (isNewer(data)) throw new Error(NEWER + ".");
     db = merge(db, normalize(data)); persist(); dlg.close(); applyLook(); render();
     const n = (t) => (t.type === "week" ? Object.keys(t.weeks || {}).length : t.items.length);
     ask(`Importato: ${data.trackers.filter(n).map((t) => `${n(t)} ${({ conto: "voci", todo: "cose da fare", week: "settimane", cibo: "voci", libri: "elementi" })[t.type] || "serie"} in "${t.name}"`).join(", ")}.`, { cancel: null });
@@ -3783,7 +3790,7 @@ app.addEventListener("pointerup", endDrag);
 app.addEventListener("pointercancel", endDrag);
 
 /* ---------- Sincronizzazione con GitHub ---------- */
-let syncState = cfg ? "pending" : "off", syncErr = "", syncTimer = 0, syncing = null, again = false;
+let syncState = cfg ? "pending" : "off", syncErr = "", syncTimer = 0, syncing = null, again = false, newerTold = false;
 function setSync(s, err = "") {
   syncState = s; syncErr = err;
   document.querySelectorAll("button.sync").forEach((b) => (b.outerHTML = syncHtml()));
@@ -3815,7 +3822,7 @@ function merge(a, b) {
   const ids = [...new Set([...a.trackers, ...b.trackers].map((t) => t.id))];
   const look = ((a.look?.u || 0) >= (b.look?.u || 0) ? a.look : b.look) || undefined;
   const order = ((a.order?.u || 0) >= (b.order?.u || 0) ? a.order : b.order) || undefined; // ordine delle schede in home (blocco unico)
-  return { app: "fulltrak", v: 1, look, order, trackers: ids.map((id) => {
+  return { app: "fulltrak", v: FT_FORMAT, look, order, trackers: ids.map((id) => {
     const x = a.trackers.find((t) => t.id === id), y = b.trackers.find((t) => t.id === id);
     if (!x || !y) return x || y;
     const deleted = { ...y.deleted };
@@ -3855,6 +3862,10 @@ function sync() {
         let remote = null, sha;
         if (r.ok) { const j = await r.json(); sha = j.sha; remote = JSON.parse(await ghText(j)); }
         else if (r.status !== 404) throw new Error(r.status === 401 ? "token non valido" : r.status === 404 ? "repo non trovato" : "GitHub " + r.status);
+        if (isNewer(remote) || isNewer(db)) {
+          if (!newerTold && !document.querySelector("dialog[open]")) { newerTold = true; ask(`Sincronizzazione ferma: ${NEWER}. Quello che cambi adesso resta su questo dispositivo e si sincronizza dopo l'aggiornamento.`, { cancel: null }); }
+          throw new Error(NEWER);
+        }
         const merged = remote ? merge(db, normalize(remote)) : db;
         if (JSON.stringify(merged) !== JSON.stringify(db)) { db = merged; localStorage.setItem(KEY, JSON.stringify(db)); applyLook(); render(); }
         if (remote && JSON.stringify(remote) === JSON.stringify(merged)) break;
@@ -3878,6 +3889,7 @@ window.FT_SELFTEST = () => {
   const m = merge(mk([{ id: "1", u: 5, title: "nuovo" }, { id: "2", u: 1 }], {}, 2), mk([{ id: "1", u: 3, title: "vecchio" }, { id: "3", u: 1 }], { 2: 4 }, 1)).trackers[0];
   console.assert(m.items.length === 2 && m.items[0].title === "nuovo" && m.items[1].id === "3", "unione serie");
   console.assert(m.tiers[0].name === "2" && m.deleted[2] === 4, "unione fasce/cancellate");
+  console.assert(isNewer({ v: FT_FORMAT + 1 }) && !isNewer({ v: FT_FORMAT }) && !isNewer({}) && !isNewer(null) && normalize({ trackers: [] }).v === FT_FORMAT && normalize({ v: FT_FORMAT + 1, trackers: [] }).v === FT_FORMAT + 1, "formato dei dati");
   console.assert(b64dec(b64enc("AMALA ♥ è")) === "AMALA ♥ è", "base64");
   console.assert(dtParse("13/12/2026") === "2026-12-13" && dtParse("1-2-26") === "2026-02-01" && dtParse("31022026") === null && dtParse("") === "" && dtShow("2026-12-13") === "13/12/2026", "date all'europea");
   const lk = linkFromUrl("https://myanimelist.net/manga/23751/Nanatsu"), ok = linkFromUrl("https://mangadex.org/title/x");
