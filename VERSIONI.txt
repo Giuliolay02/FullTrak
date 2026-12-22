@@ -2,6 +2,14 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.15 — 22 dicembre 2026
+- Cibo: anche nella spesa e nella dispensa si possono fare i gruppi ricetta. Quando aggiungi una voce scrivi il nome in
+  «Ricetta (se serve)»: resta scritto, così aggiungi di fila tutti gli ingredienti. Le voci stanno insieme sotto il nome
+  della ricetta; con ✏️ cambi nome al gruppo o lo sciogli. Quello che compri passa in dispensa nello stesso gruppo.
+  Per una voce che c'è già: toccala e scrivi la ricetta.
+- Foto delle sezioni: in ⚙ → Sezioni → ✏️ la foto si ingrandisce, si rimpicciolisce e si sposta, e si cambia l'altezza del
+  suo riquadro, con l'anteprima di come si vedrà in home. «Rimetti com'era» torna alla foto di prima.
+
 1.14.1 — 22 dicembre 2026
 - Sincronizzazione più sicura: se i dati sono stati salvati da una versione più nuova di FullTrak, questa non li tocca e
   ti avvisa di aggiornare l'app. Lo stesso vale quando importi un file.

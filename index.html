@@ -68,9 +68,13 @@
   .card:hover { background: var(--m4); }
   .card-name { font-size: 20px; font-weight: 500; }
   .card-photo { width: 100%; height: 96px; object-fit: cover; border-radius: 14px; margin-bottom: 8px; background: var(--m2); }
+  .card-photo.ph { display: block; position: relative; overflow: hidden; container-type: size; }
+  .card-photo.ph img { position: absolute; --w: calc(max(100cqw, 100cqh * var(--ar)) * var(--z)); width: var(--w); height: calc(var(--w) / var(--ar)); max-width: none;
+    left: calc((100cqw - var(--w)) * var(--x)); top: calc((100cqh - var(--w) / var(--ar)) * var(--y)); }
   .card.has-photo > .card-covers { display: none; }
   .sec-row { display: flex; align-items: center; gap: 8px; } .sec-row .tier-edit { flex: 1; min-width: 0; } .sec-row .tonal { min-width: 44px; min-height: 44px; }
-  .sec-prev img { max-width: 100%; max-height: 160px; border-radius: 12px; object-fit: cover; }
+  .sec-prev { width: 300px; max-width: 100%; margin: 0 auto; } #sec-ph { display: grid; gap: 8px; }
+  .sheet .f input[type=range] { padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--mp); cursor: pointer; }
   .card-sub { color: var(--muted); font-size: 13px; flex: 1; }
   /* Sezioni in arrivo: non si aprono */
   .card.soon { cursor: default; opacity: .6; min-height: 0; }
@@ -414,6 +418,7 @@
     .lb-stars button { font-size: 13px; }
   }
   .c-qty { flex: 0 1 96px; width: 96px; min-width: 70px; } .c-unit { flex: none; width: auto; }
+  .todo-add .c-rec { flex: 1 1 170px; width: auto; min-width: 0; } .rc-h .grow { min-width: 0; overflow-wrap: anywhere; } .rc-h .tonal { min-width: 44px; min-height: 44px; }
   .c-qrow { display: flex; gap: 8px; } .c-qrow > .c-qty { flex: 1 1 0; width: auto; min-width: 0; } .c-qrow > select.c-unit { flex: 0 1 160px; width: auto; min-width: 0; }
   .c-q { margin-left: .35em; font-weight: 400; color: var(--muted); white-space: nowrap; }
   .sp-name { all: unset; box-sizing: border-box; cursor: pointer; min-height: 44px; } .sp-name:focus-visible { outline: 2px solid var(--mp); }

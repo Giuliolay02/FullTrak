@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.14.1"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.15"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
@@ -363,6 +363,11 @@ const HOME_SOON = [];
 // Schede della home nell'ordine scelto trascinandole (db.order.ids, uguale su ogni dispositivo); le nuove in fondo
 const homeOrder = () => { const ids = db.order?.ids || [], at = (t) => (ids.includes(t.id) ? ids.indexOf(t.id) : ids.length + db.trackers.indexOf(t));
   return [...db.trackers].filter((t) => t.type !== "pkcarte").sort((p, q) => at(p) - at(q)); }; // Carte Pokémon = scheda «🃏 Carte» dentro Pokémon (chiesto il 21/12/2026), non in home
+// Foto della sezione in home; ph = come si vede: {z zoom %, x, y posizione %, h altezza px, ar = larghezza/altezza della foto} (assente = riempie il riquadro)
+const PH0 = { z: 100, x: 50, y: 50, h: 96 }, PH_R = { z: [30, 300], x: [0, 100], y: [0, 100], h: [60, 260] };
+const phNum = (p, k) => Math.min(PH_R[k][1], Math.max(PH_R[k][0], Number(p?.[k] ?? PH0[k]) || 0));
+const photoHtml = (img, p) => { const s = `<img src="${esc(img)}" alt="" loading="lazy"`;
+  return p?.ar > 0 ? `<span class="card-photo ph" style="height:${phNum(p, "h")}px;--ar:${Number(p.ar)};--z:${phNum(p, "z") / 100};--x:${phNum(p, "x") / 100};--y:${phNum(p, "y") / 100}">${s}></span>` : `${s} class="card-photo">`; };
 function render() {
   if (drag) return;
   if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi })[tr().type] ?? renderTracker)();
@@ -370,7 +375,7 @@ function render() {
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
     <main class="wrap"><div class="home" data-sort="home">${homeOrder().filter((t) => t.home !== false).map((t) => `
-      <button class="card ${httpsUrl(t.img) ? "has-photo" : ""}" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${httpsUrl(t.img) ? `<img class="card-photo" src="${esc(t.img)}" alt="" loading="lazy">` : ""}${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
+      <button class="card ${httpsUrl(t.img) ? "has-photo" : ""}" data-act="open" data-id="${esc(t.id)}" data-drag="${esc(t.id)}">${httpsUrl(t.img) ? photoHtml(t.img, t.ph) : ""}${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         <span class="card-name">${esc(t.name)}</span>
         <span class="card-sub">${t.items.length} serie · ${t.tiers.length} fasce</span>`}
@@ -1116,7 +1121,30 @@ function renderSettings() {
 
 dlg.addEventListener("input", (e) => { // anteprima della foto della sezione mentre si incolla il link
   if (e.target.id !== "sec-img") return;
-  const u = httpsUrl(e.target.value.trim()); $(".sec-prev").innerHTML = u ? `<img src="${esc(u)}" alt="Anteprima">` : "";
+  const u = httpsUrl(e.target.value.trim().replace(/^http:\/\//, "https://"));
+  if (u !== secPh.img) { secPh = { ...PH0, img: u, ar: 0 }; secPrev(); }
+});
+// Regolazione della foto (Progetti, 22/12/2026): i cursori compaiono quando la foto è caricata (servono le sue proporzioni)
+let secPh = null;
+const PH_L = { z: ["Ingrandimento", "%"], x: ["Sposta a sinistra / destra", ""], y: ["Sposta in alto / in basso", ""], h: ["Altezza del riquadro", ""] };
+function secPrev() {
+  const p = secPh;
+  $(".sec-prev").innerHTML = p.img ? photoHtml(p.img, p) : "";
+  $("#sec-ph").innerHTML = !p.img ? "" : !p.ar ? `<p class="sub">Carico la foto…</p>` : `${Object.entries(PH_L).map(([k, [l, un]]) => `<label class="f"><span>${l}${un ? ` <b data-ph-v="${k}">${phNum(p, k)}${un}</b>` : ""}</span>
+      <input type="range" data-ph="${k}" min="${PH_R[k][0]}" max="${PH_R[k][1]}" value="${phNum(p, k)}"></label>`).join("")}
+    <div><button type="button" class="tonal small" data-act="sec-ph0">↺ Rimetti com'era</button></div>`;
+  const im = $(".sec-prev img");
+  if (!im || p.ar) return;
+  im.loading = "eager";
+  im.onload = () => { if (secPh === p && im.naturalWidth && im.isConnected) { p.ar = Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000; secPrev(); } };
+  im.onerror = () => { if (secPh === p && im.isConnected) $("#sec-ph").innerHTML = `<p class="sub">La foto non si carica: controlla il link (o la connessione).</p>`; };
+}
+dlg.addEventListener("input", (e) => {
+  const k = e.target.dataset.ph;
+  if (!k) return;
+  secPh[k] = +e.target.value;
+  $(".sec-prev").innerHTML = photoHtml(secPh.img, secPh);
+  const v = $(`[data-ph-v="${k}"]`); if (v) v.textContent = secPh[k] + PH_L[k][1];
 });
 let lookTimer = 0;
 dlg.addEventListener("input", (e) => {
@@ -1317,16 +1345,19 @@ const act = {
       <label class="f"><span>Nome</span><input id="sec-name" value="${esc(t.name)}" autocomplete="off"></label>
       <label class="f"><span>Foto (link https di un'immagine)</span><input id="sec-img" type="url" value="${esc(t.img || "")}" placeholder="https://…" autocomplete="off"></label>
       <p class="sub">In home la foto prende il posto delle copertine. Vuoto = come prima.</p>
-      <div class="sec-prev">${httpsUrl(t.img) ? `<img src="${esc(t.img)}" alt="Anteprima">` : ""}</div>
+      <div class="sec-prev"></div><div id="sec-ph"></div>
       <div class="actions"><button type="button" class="text" data-act="settings">Annulla</button><span class="grow"></span>
         <button type="button" class="filled" data-act="sec-save" data-id="${esc(t.id)}">Salva</button></div></form>`;
+    secPh = { ...PH0, ...t.ph, img: httpsUrl(t.img), ar: t.ph?.ar || 0 }; secPrev();
   },
+  "sec-ph0"() { Object.assign(secPh, PH0); dlg.dataset.dirty = "1"; secPrev(); },
   async "sec-save"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id), name = $("#sec-name").value.trim(), raw = $("#sec-img").value.trim(), img = httpsUrl(raw.replace(/^http:\/\//, "https://"));
     if (!t) return;
     if (!name) return ask("Scrivi il nome della sezione.", { cancel: null });
     if (raw && !img) return ask("Il link della foto deve cominciare con https://", { cancel: null });
-    t.name = name; t.img = img; t.metaU = Date.now(); persist(); render(); renderSettings(); toast("Salvato ✓");
+    const { z, x, y, h, ar } = secPh;
+    t.name = name; t.img = img; t.ph = img && ar && Object.keys(PH0).some((k) => secPh[k] !== PH0[k]) ? { z, x, y, h, ar } : null; t.metaU = Date.now(); persist(); render(); renderSettings(); toast("Salvato ✓");
   },
   "home-tog"(b) {
     const t = db.trackers.find((x) => x.id === b.dataset.id);
@@ -2811,7 +2842,7 @@ Object.assign(act, {
 });
 
 /* ---------- Cibo: Spesa, Dispensa e Menù della dieta (tracker type "cibo", id "cibo") ----------
-   items: {id, kind:"spesa", name, u} | {id, kind:"disp", name, cat, st:"ok"|"low"|"out", u}
+   items: {id, kind:"spesa", name, rec?, u} | {id, kind:"disp", name, cat, st:"ok"|"low"|"out", rec?, u}  (rec = nome del gruppo ricetta)
           | {id:"m-<giorno 0-6>-<pasto>", kind:"pasto", day, meal, note, ing:[nome | {n, alt?, qty?, unit?, b?}], blocks?:[nomi delle ricette], u}
    cats/catsU = categorie della dispensa (blocco unico, come Cose da fare). Ingredienti ↔ dispensa per nome, senza maiuscole. */
 const MEALS = [["colazione", "Colazione"], ["spuntino", "Spuntino"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"]];
@@ -2833,6 +2864,14 @@ const pastoBl = (p) => { const bl = (p?.blocks?.length ? p.blocks : [""]).map((n
   for (const x of p?.ing || []) bl[Math.min(bl.length - 1, ingO(x).b || 0)].ing.push(x); return bl; };
 const pastoSt = (t, p) => { const x = (p?.ing || []).map((n) => ingSt2(t, n)); return x.includes("out") ? "out" : x.includes("low") ? "low" : ""; };
 const todayIdx = () => (new Date().getDay() + 6) % 7;
+// Gruppi ricetta di spesa e dispensa (Progetti, 22/12/2026): le voci con lo stesso rec stanno insieme; proposti anche i nomi delle ricette del menù
+const recNames = (t) => [...new Map(t.items.flatMap((i) => (i.kind === "pasto" ? i.blocks || [] : [i.rec])).filter(Boolean).map((n) => [lc(n), n])).values()].sort((a, b) => a.localeCompare(b, "it"));
+const recRead = (t, id) => { const v = $(id)?.value.trim() || ""; return recNames(t).find((n) => lc(n) === lc(v)) || v; }; // stesso nome, stesso gruppo
+const recGroups = (l) => { const m = new Map();
+  for (const i of l) if (i.rec) { const k = lc(i.rec); m.has(k) || m.set(k, [i.rec, []]); m.get(k)[1].push(i); }
+  return [...m.values()].sort((a, b) => a[0].localeCompare(b[0], "it")); };
+const recHead = (n, c) => `<h3 class="td-cat rc-h"><span class="grow">🍳 ${esc(n)} <small>(${c})</small></span><button type="button" class="tonal small" data-act="rc-edit" data-n="${esc(n)}" aria-label="Modifica il gruppo ${esc(n)}" title="Cambia nome o sciogli il gruppo">✏️</button></h3>`;
+const recField = (id, v) => `<input id="${id}" class="num c-rec" data-list="ricette" value="${esc(v)}" placeholder="Ricetta (se serve)" aria-label="Ricetta (se serve)" autocomplete="off">`;
 function ciboCard(t) {
   const sp = cKind(t, "spesa"), d = cKind(t, "disp"), fin = d.filter((i) => i.st !== "ok").length, outN = d.filter((i) => i.st === "out").length;
   const oggi = MEALS.map(([k]) => pastoSt(t, pastoOf(t, todayIdx(), k))), ms = oggi.includes("out") ? "bad" : oggi.includes("low") ? "mid" : "good";
@@ -2851,19 +2890,26 @@ function renderCibo() {
   const names = [...new Map([...disp, ...sp].map((i) => [lc(i.name), i.name])).values()].sort((a, b) => a.localeCompare(b, "it"));
   const tabBtn = (k, l) => `<button type="button" role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-act="cibo-tab" data-v="${k}">${l}</button>`;
   let body = "";
-  if (tab === "spesa") body = `<form id="sp-add" class="todo-add" autocomplete="off"><input id="sp-text" class="search" data-list="cibi" placeholder="Cosa devi comprare…" aria-label="Cosa devi comprare">
-      ${qFields("sp")}<button class="filled">+ Aggiungi</button></form>
-    <ol class="pays todo">${sp.map((i) => { const d = dispOf(t, i.name); return `<li class="todo-row"><button class="td-check" data-act="sp-buy" data-id="${esc(i.id)}" aria-label="Comprato: ${esc(i.name)}" title="Comprato: va in dispensa">✓</button>
+  const rec = $("#c-rec")?.value || ""; // resta scritta: si aggiungono di fila gli ingredienti della stessa ricetta
+  if (tab === "spesa") {
+    const rg = recGroups(sp), rest = sp.filter((i) => !i.rec);
+    const row = (i) => { const d = dispOf(t, i.name); return `<li class="todo-row"><button class="td-check" data-act="sp-buy" data-id="${esc(i.id)}" aria-label="Comprato: ${esc(i.name)}" title="Comprato: va in dispensa">✓</button>
         <button type="button" class="sp-name" data-act="dp-edit" data-id="${esc(i.id)}"><b>${esc(i.name)}${qTxt(i) ? ` <span class="c-q">${esc(qTxt(i))}</span>` : ""}</b>${d ? `<small>in dispensa: ${DST[d.st] || DST.ok}${qTxt(d) ? ` (${esc(qTxt(d))})` : ""}</small>` : ""}</button>
-        <button type="button" class="x" data-act="sp-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.name)} dalla spesa">×</button></li>`; }).join("") || `<li class="sub">Lista della spesa vuota 🎉</li>`}</ol>`;
-  else if (tab === "disp") {
+        <button type="button" class="x" data-act="sp-del" data-id="${esc(i.id)}" aria-label="Togli ${esc(i.name)} dalla spesa">×</button></li>`; };
+    body = `<form id="sp-add" class="todo-add" autocomplete="off"><input id="sp-text" class="search" data-list="cibi" placeholder="Cosa devi comprare…" aria-label="Cosa devi comprare">
+      ${qFields("sp")}${recField("c-rec", rec)}<button class="filled">+ Aggiungi</button></form>
+    ${rg.map(([n, l]) => `${recHead(n, l.length)}<ol class="pays todo">${l.map(row).join("")}</ol>`).join("")}${rg.length && rest.length ? `<h3 class="td-cat">Senza ricetta <small>(${rest.length})</small></h3>` : ""}
+    ${rest.length || !sp.length ? `<ol class="pays todo">${rest.map(row).join("") || `<li class="sub">Lista della spesa vuota 🎉</li>`}</ol>` : ""}`;
+  } else if (tab === "disp") {
     const cur = $("#dp-cat")?.value || "";
-    const groups = [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, disp.filter((i) => (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id)
+    const groups = [...t.cats, { id: "", name: "Senza categoria", color: "" }].map((x) => [x, disp.filter((i) => !i.rec && (t.cats.some((c) => c.id === i.cat) ? i.cat : "") === x.id)
       .sort((a, b) => a.name.localeCompare(b.name, "it"))]).filter(([, l]) => l.length);
+    const az = (a, b) => a.name.localeCompare(b.name, "it"), heads = [...recGroups(disp).map(([n, l]) => [recHead(n, l.length), l.sort(az)]),
+      ...groups.map(([x, l]) => [`<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>`, l])];
     body = `<form id="dp-add" class="todo-add" autocomplete="off"><input id="dp-text" class="search" data-list="cibi" placeholder="Cosa hai in casa…" aria-label="Cosa hai in casa">${qFields("dp")}
         ${t.cats.length ? `<span id="td-catbox"><select id="dp-cat" class="num" aria-label="Categoria"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${cur === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span>` : ""}
-        <button class="filled">+ Aggiungi</button><button type="button" class="tonal" data-act="tcats">Categorie</button></form>
-      ${groups.map(([x, l]) => `<h3 class="td-cat"><span class="dot" style="--c:${col(x.color) || "var(--muted)"}"></span>${esc(x.name)} <small>(${l.length})</small></h3>
+        ${recField("c-rec", rec)}<button class="filled">+ Aggiungi</button><button type="button" class="tonal" data-act="tcats">Categorie</button></form>
+      ${heads.map(([h, l]) => `${h}
         <ol class="pays">${l.map((i) => `<li class="disp-row"><button type="button" class="dp-name" data-act="dp-edit" data-id="${esc(i.id)}">${esc(i.name)}${qTxt(i) ? ` <span class="c-q">${esc(qTxt(i))}</span>` : ""}</button>
           <span class="dp-st" role="group" aria-label="Stato di ${esc(i.name)}">${Object.entries(DST).map(([k, l]) => `<button type="button" class="${(i.st || "ok") === k ? "on" : ""}" aria-pressed="${(i.st || "ok") === k}"
             data-act="dp-st" data-id="${esc(i.id)}" data-v="${k}">${l}</button>`).join("")}</span></li>`).join("")}</ol>`).join("") || `<ol class="pays"><li class="sub">Dispensa vuota: scrivi qui sopra cosa hai in casa.</li></ol>`}`;
@@ -2872,7 +2918,7 @@ function renderCibo() {
         <span class="pay-w"><b>${n}${st ? ` <small class="ml-warn">${st === "out" ? "manca qualcosa" : "qualcosa sta finendo"}</small>` : ""}</b>${p?.note ? `<small class="ml-note">${esc(p.note)}</small>` : ""}${
         p?.ing?.length ? pastoBl(p).map((b, i) => ({ ...b, i })).filter((b) => b.ing.length).map((b, _, a) => `${a.length > 1 || b.name ? `<small class="ml-bn">${esc(b.name || "Ricetta " + (b.i + 1))}</small>` : ""}<span class="chips">${b.ing.map((x) => `<span class="chip ing-${ingSt2(t, x)}">${esc(ingTxt(x))}</span>`).join("")}</span>`).join("") : ""}${!p?.note && !p?.ing?.length ? `<small>+ scrivi</small>` : ""}</span></button></li>`; }).join("")}</ol></section>`).join("")}</div>`;
   $("#cibo").innerHTML = `<div class="seg cibo-tabs" role="tablist">${tabBtn("spesa", `🛒 Spesa (${sp.length})`)}${tabBtn("disp", `🏠 Dispensa${out ? ` (${out})` : ""}`)}${tabBtn("menu", "📅 Menù")}</div>
-    ${body}<datalist id="cibi">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+    ${body}<datalist id="cibi">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist><datalist id="ricette">${recNames(t).map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
 }
 // Quantità e unità delle voci di spesa e dispensa: qty = numero (o assente), unit = una chiave di CU
 const CU = [["", "—"], ["pz", "pezzi"], ["g", "g"], ["kg", "kg"], ["ml", "ml"], ["l", "l"], ["conf", "confezioni"]];
@@ -2885,6 +2931,7 @@ const qFields = (id, i = {}) => `<input id="${id}-qty" class="num c-qty" inputmo
 const qRead = (id) => { const qty = qNum($(`#${id}-qty`)?.value); return { qty, unit: qty ? $(`#${id}-unit`)?.value || "" : "" }; };
 const qBuy = (d, i) => (!i.qty ? {} : d?.qty && d.st !== "out" && (d.unit || "") === (i.unit || "") ? { qty: Math.round((d.qty + i.qty) * 1000) / 1000, unit: i.unit || "" } : { qty: i.qty, unit: i.unit || "" });
 const cAdd = (t, o) => { const it = { id: uid(), ...o, u: Date.now() }; t.items.push(it); return it; };
+const recSet = (t, k, rec) => { for (const i of t.items) if (i.rec && lc(i.rec) === k) Object.assign(i, { rec, u: Date.now() }); persist(); renderCibo(); };
 const ingChip = (t, o) => { const n = o.n.trim(), a = (o.alt || "").trim(), s = ingSt2(t, { n, alt: a });
   return n || a ? `<span class="chip ing-${s}">${s !== "out" ? DST[s] : a ? "mancano tutti e due" : dispOf(t, n) ? "finito" : "non in dispensa"}</span>` : `<span></span>`; };
 function renderMeal() {
@@ -2923,11 +2970,16 @@ app.addEventListener("submit", (e) => {
   e.preventDefault();
   const t = tr(), sp = e.target.id === "sp-add", inp = $(sp ? "#sp-text" : "#dp-text"), name = inp.value.trim();
   if (!name) return;
-  const q = qRead(sp ? "sp" : "dp");
-  if (sp) { if (inSpesa(t, name)) return toast("È già nella spesa"); cAdd(t, { kind: "spesa", name, ...q }); toast("Aggiunto ✓"); }
+  const q = qRead(sp ? "sp" : "dp"), rec = recRead(t, "#c-rec"), r = rec ? { rec } : {};
+  if (sp) {
+    const s = cKind(t, "spesa").find((i) => lc(i.name) === lc(name));
+    if (s && (!rec || s.rec === rec)) return toast("È già nella spesa");
+    if (s) { Object.assign(s, { rec, u: Date.now() }); toast(`Era già nella spesa: ora è in «${rec}» ✓`); }
+    else { cAdd(t, { kind: "spesa", name, ...q, ...r }); toast("Aggiunto ✓"); }
+  }
   else {
     const d = dispOf(t, name), cat = $("#dp-cat")?.value || "";
-    if (d) Object.assign(d, { st: "ok", cat: cat || d.cat, ...(q.qty ? q : {}), u: Date.now() }); else cAdd(t, { kind: "disp", name, cat, st: "ok", ...q });
+    if (d) Object.assign(d, { st: "ok", cat: cat || d.cat, ...(q.qty ? q : {}), ...r, u: Date.now() }); else cAdd(t, { kind: "disp", name, cat, st: "ok", ...q, ...r });
     toast(d ? "C'era già: ora «c'è» ✓" : "In dispensa ✓");
   }
   persist(); renderCibo();
@@ -2939,7 +2991,7 @@ Object.assign(act, {
   "sp-buy"(b) { // comprato: esce dalla spesa e in dispensa diventa "c'è"
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id), d = dispOf(t, i.name);
     todoDel(t, [i.id]);
-    const q = qBuy(d, i); // la quantità comprata va in dispensa (stessa unità e c'era ancora: si somma)
+    const q = { ...qBuy(d, i), ...(i.rec ? { rec: i.rec } : {}) }; // la quantità comprata va in dispensa (stessa unità e c'era ancora: si somma)
     if (d) Object.assign(d, { st: "ok", ...q, u: Date.now() }); else cAdd(t, { kind: "disp", name: i.name, cat: "", st: "ok", ...q });
     persist(); renderCibo(); toast("Comprato: in dispensa ✓");
   },
@@ -2953,7 +3005,7 @@ Object.assign(act, {
     if ((i.st || "ok") === st) return;
     i.st = st; i.u = Date.now(); persist(); renderCibo();
     if (st !== "ok" && !inSpesa(t, i.name) && await ask(`"${i.name}" ${st === "out" ? "è finito" : "sta finendo"}: lo metto nella lista della spesa?`, { ok: "Metti nella spesa", cancel: "No" })) {
-      cAdd(t, { kind: "spesa", name: i.name }); persist(); renderCibo(); toast("Nella spesa ✓");
+      cAdd(t, { kind: "spesa", name: i.name, ...(i.rec ? { rec: i.rec } : {}) }); persist(); renderCibo(); toast("Nella spesa ✓");
     }
   },
   "dp-edit"(b) {
@@ -2963,6 +3015,7 @@ Object.assign(act, {
       <label class="f"><span>Nome</span><input id="dpe-name" value="${esc(i.name)}" autocomplete="off"></label>
       <div class="f"><span>Quantità e unità</span><div class="c-qrow">${qFields("dpe", i)}</div></div>
       ${!sp && t.cats.length ? `<label class="f"><span>Categoria</span><select id="dpe-cat"><option value="">Senza categoria</option>${t.cats.map((x) => `<option value="${esc(x.id)}" ${i.cat === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      <label class="f"><span>Ricetta (se serve)</span>${recField("dpe-rec", i.rec || "")}</label>
       <div class="actions"><button type="button" class="text danger" data-act="dp-del" data-id="${esc(i.id)}">Elimina</button><span class="grow"></span>
         <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="dp-save" data-id="${esc(i.id)}">Salva</button></div></form>`;
     dlg.showModal();
@@ -2971,7 +3024,25 @@ Object.assign(act, {
     const i = tr().items.find((x) => x.id === b.dataset.id), name = $("#dpe-name").value.trim();
     if (!name) return ask("Scrivi il nome.", { cancel: null });
     if ($("#dpe-qty").value.trim() && !qNum($("#dpe-qty").value)) return ask("La quantità dev'essere un numero, es. 2 o 1,5 (o lasciala vuota).", { cancel: null });
-    Object.assign(i, { name, ...qRead("dpe"), cat: $("#dpe-cat")?.value ?? i.cat, u: Date.now() }); persist(); dlg.close(); renderCibo();
+    Object.assign(i, { name, ...qRead("dpe"), cat: $("#dpe-cat")?.value ?? i.cat, rec: recRead(tr(), "#dpe-rec"), u: Date.now() }); persist(); dlg.close(); renderCibo();
+  },
+  "rc-edit"(b) { // gruppo ricetta: il nome vale sia in spesa sia in dispensa
+    const n = b.dataset.n;
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Gruppo ricetta</h2>
+      <label class="f"><span>Nome</span><input id="rc-name" data-list="ricette" value="${esc(n)}" autocomplete="off"></label>
+      <p class="sub">Vale sia nella spesa sia nella dispensa.</p>
+      <div class="actions"><button type="button" class="text danger" data-act="rc-off" data-n="${esc(n)}">Sciogli</button><span class="grow"></span>
+        <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="rc-save" data-n="${esc(n)}">Salva</button></div></form>`;
+    dlg.showModal();
+  },
+  "rc-save"(b) {
+    const n = $("#rc-name").value.trim(), t = tr(), k = lc(b.dataset.n);
+    if (!n) return ask("Scrivi il nome della ricetta.", { cancel: null });
+    recSet(t, k, lc(n) === k ? n : recRead(t, "#rc-name")); dlg.close(); toast("Salvato ✓");
+  },
+  async "rc-off"(b) {
+    if (!(await ask(`Sciogliere il gruppo "${b.dataset.n}"? Le voci restano nella spesa e nella dispensa, senza ricetta.`, { ok: "Sciogli" }))) return;
+    recSet(tr(), lc(b.dataset.n), ""); delete dlg.dataset.dirty; dlg.close();
   },
   async "dp-del"(b) {
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
@@ -3832,7 +3903,7 @@ function merge(a, b) {
     const tw = x.tiersU >= y.tiersU ? x : y, yw = (x.typesU || 0) >= (y.typesU || 0) ? x : y;
     const hw = (x.homeU || 0) >= (y.homeU || 0) ? x : y, lw = (x.look?.u || 0) >= (y.look?.u || 0) ? x : y;
     const mw = (x.metaU || 0) >= (y.metaU || 0) ? x : y; // nome e foto della sezione (Impostazioni)
-    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, name: mw.name, img: mw.img, metaU: mw.metaU, deleted,
+    const base = { ...x, home: hw.home, homeU: hw.homeU, look: lw.look, name: mw.name, img: mw.img, ph: (x.metaU || 0) === (y.metaU || 0) ? x.ph ?? y.ph : mw.ph, metaU: mw.metaU, deleted,
       items: [...m.values()].filter((it) => !(deleted[it.id] >= it.u)).sort((p, r) => (p.id < r.id ? -1 : 1)) };
     if (x.type === "conto") { // categorie come blocco unico; i mesi (stipendio, chiuso) uno per uno
       const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y, months = { ...y.months };
@@ -3954,6 +4025,13 @@ window.FT_SELFTEST = () => {
     console.assert(r.length === 3 && r[1][1] === 'Uno, "due"' && r[2][1] === "a\ncapo" && o.id === "lb-ab1" && o.authors === "" && lbCatId("Fumetto Italiano") === "lc-fumetto-italiano" && lbDate("2020") === "" && lbDate("2020-5-7") === "2020-05-07", "libreria: CSV di Libib"); }
   console.assert(qNum("1,5") === 1.5 && qNum("1.5") === 1.5 && qNum("1.000") === 1000 && qNum("2 kg") === null && qNum("0") === null && qNum("") === null, "cibo: quantità");
   console.assert(qBuy({ qty: 2, unit: "kg", st: "low" }, { qty: 1, unit: "kg" }).qty === 3 && qBuy({ qty: 2, unit: "kg", st: "out" }, { qty: 1, unit: "kg" }).qty === 1 && qBuy({ qty: 2, unit: "g", st: "ok" }, { qty: 1, unit: "kg" }).unit === "kg", "cibo: comprato");
+  { const g = recGroups([{ name: "a", rec: "Curry" }, { name: "b" }, { name: "c", rec: "curry" }, { name: "d", rec: "Arrosto" }]);
+    console.assert(g.map(([n, l]) => n + l.length).join() === "Arrosto1,Curry2", "cibo: gruppi ricetta");
+    console.assert(!photoHtml("https://x/a.jpg").includes("ph\"") && photoHtml("https://x/a.jpg", { ar: 2, z: 999 }).includes("--z:3;"), "foto delle sezioni: misure");
+    const f = (u, ph) => normalize({ trackers: [{ ...ciboBlank(), metaU: u, ph }] }), m = merge(f(1, { z: 50, ar: 2 }), f(2, { z: 200, ar: 2 }));
+    console.assert(m.trackers.find((x) => x.type === "cibo").ph.z === 200, "foto delle sezioni: unione");
+    for (const [a, b] of [[f(3), f(3, { z: 70, ar: 2 })], [f(3, { z: 70, ar: 2 }), f(3)]]) // un dispositivo con la versione vecchia perde ph a parità di metaU: deve tornare
+      console.assert(merge(a, b).trackers.find((x) => x.type === "cibo").ph?.z === 70, "foto delle sezioni: dispositivo con la versione vecchia"); }
   console.assert(tagsParse(" #Salotto, cucina,salotto ,, ").join() === "Salotto,cucina", "tag: lettura");
   console.assert([{ due: "", c: 1 }, { due: "2026-12-20", c: 3 }, { due: "2026-12-01", c: 2 }].sort(todoSort).map((x) => x.c).join() === "2,3,1", "cose da fare: ordine");
   return "ok";
