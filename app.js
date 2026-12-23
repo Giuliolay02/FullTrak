@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.16"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.17"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
@@ -52,6 +52,10 @@ const ST_GROUPS = [["sg-stadio", "Stadio"], ["sg-tour", "Tour"], ["sg-shop", "Sh
 const ST_CRIT = [["zona", "Zona", "sg-stadio"], ["esterno", "Esterno", "sg-stadio"], ["spalti", "Spalti", "sg-stadio"], ["interni", "Interni", "sg-stadio"],
   ["guida", "Guida", "sg-tour"], ["cose", "Cose", "sg-tour"], ["memorabilia", "Memorabilia", "sg-tour"], ["fornitura", "Fornitura", "sg-shop"], ["stile", "Stile", "sg-shop"], ["carte", "Carte", "sg-shop"]];
 const stadiBlank = () => ({ id: "stadi", type: "stadi", name: "Stadi", groups: ST_GROUPS.map(([id, name]) => ({ id, name })), crit: ST_CRIT.map(([id, name, g]) => ({ id, name, g })), critU: 0, items: [], deleted: {} });
+// 1.17: Quiz = raccolta dei quiz giornalieri (sezione Quiz più sotto); categorie con id fissi, uguali su ogni dispositivo
+const quizBlank = () => ({ id: "quiz", type: "quiz", name: "Quiz", items: [], deleted: {}, catsU: 0,
+  cats: [["parole", "Parole", "#4caf50"], ["geografia", "Geografia", "#2196f3"], ["logica", "Logica", "#9c27b0"], ["matematica", "Matematica", "#ff9800"], ["musica", "Musica", "#e91e63"],
+    ["videogiochi", "Videogiochi", "#f44336"], ["sport", "Sport", "#009688"], ["storia", "Storia", "#795548"]].map(([id, name, color]) => ({ id: "qz-" + id, name, color })) });
 const pringlesBlank = () => ({ id: "pringles", type: "pringles", name: "Pringles", items: [], deleted: {} });
 // Catalogo dei gusti (fonti e regole nella sezione Pringles più sotto)
 // Foto: "K…" = images.kglobalservices.com/www.pringles.com…, "T…" = www.taquitos.net/im/… (prImg)
@@ -71,7 +75,7 @@ function prSeed(t) {
 const ciboBlank = () => ({ id: "cibo", type: "cibo", name: "Cibo", items: [], deleted: {}, catsU: 0,
   cats: [{ id: "d-frigo", name: "Frigo", color: "#2196f3" }, { id: "d-freezer", name: "Freezer", color: "#00bcd4" }, { id: "d-dispensa", name: "Dispensa", color: "#ff9800" }] });
 // Parole della lista: categorie per Cose da fare, progetti per Progetti
-const tdw = (t) => (t.type === "libri" ? { cats: "Collezioni", cat: "Collezione", none: "Senza collezione", add: "+ Nuova collezione", ex: "es. Manga", nocats: "Ancora nessuna collezione.", ph: "" } : t.names ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Libri", nocats: "Ancora nessuna categoria.", ph: "Nome da ricordare…" }
+const tdw = (t) => (t.type === "quiz" ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Geografia", nocats: "Ancora nessuna categoria.", ph: "" } : t.type === "libri" ? { cats: "Collezioni", cat: "Collezione", none: "Senza collezione", add: "+ Nuova collezione", ex: "es. Manga", nocats: "Ancora nessuna collezione.", ph: "" } : t.names ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Libri", nocats: "Ancora nessuna categoria.", ph: "Nome da ricordare…" }
   : t.type === "cibo" ? { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Frigo", nocats: "Ancora nessuna categoria.", ph: "" } : t.proj ? { cats: "Progetti", cat: "Progetto", none: "Senza progetto", add: "+ Nuovo progetto", ex: "es. FullTrak", nocats: "Ancora nessun progetto.", ph: "Cosa c'è da fare…" }
   : { cats: "Categorie", cat: "Categoria", none: "Senza categoria", add: "+ Nuova categoria", ex: "es. Casa", nocats: "Ancora nessuna categoria.", ph: "Cosa devi fare…" });
 // Voci di partenza della Settimana (come il foglio HABIT): l'utente le cambia o le toglie da "Voci"; gli id sono quelli dei totali del riassunto
@@ -115,6 +119,7 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.type === "pokemon")) d.trackers.push(pokemonBlank()); // 1.14: pokémon
   if (!d.trackers.some((t) => t.type === "pkcarte")) d.trackers.push(pkcarteBlank()); // 1.14: carte pokémon
   if (!d.trackers.some((t) => t.type === "stadi")) d.trackers.push(stadiBlank()); // 1.14: stadi
+  if (!d.trackers.some((t) => t.type === "quiz")) d.trackers.push(quizBlank()); // 1.17: quiz
   if (!d.trackers.some((t) => t.id === "liste")) d.trackers.push(listeBlank()); // 1.7: liste // 1.7: progetti (cose da fare per progetto)
   for (const t of d.trackers) {
     if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
@@ -123,6 +128,7 @@ function normalize(d) {
       continue;
     }
     if (t.type === "libri") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
+    if (t.type === "quiz") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "pringles") { t.items ??= []; t.deleted ??= {}; prSeed(t); continue; }
     if (t.type === "stadi") { const b = stadiBlank(); t.items ??= []; t.deleted ??= {}; t.groups ??= b.groups; t.crit ??= b.crit; t.critU ??= 0; continue; }
@@ -424,6 +430,7 @@ const DETS = {
       ["disp", "Quante in dispensa", () => `${d.length} in dispensa`, false],
       ["oggi", "Menù di oggi", () => { const p = MEALS.map(([k]) => pastoOf(t, todayIdx(), k)).filter((x) => x?.ing?.length), x = p.map((y) => pastoSt(t, y)); return !p.length ? "" : x.includes("out") ? "oggi manca qualcosa" : x.includes("low") ? "oggi sta finendo qualcosa" : "oggi c'è tutto"; }, false]]; },
   libri: (t) => [["n", "Numero di elementi", () => nOf(t.items.length, "elemento", "elementi")], ["cats", "Numero di collezioni", () => (t.cats.length ? nOf(t.cats.length, "collezione", "collezioni") : "")], ...lbDets(t.items)],
+  quiz: (t) => [["n", "Numero di quiz", () => `${t.items.length} quiz`], ["fav", "Preferiti", () => { const n = t.items.filter((i) => i.fav).length; return n ? nOf(n, "preferito", "preferiti") : ""; }, false]],
   pringles: (t) => { const own = t.items.filter((i) => i.have); return [["n", "Gusti che hai", () => `${own.length} gusti su ${t.items.length}`],
     ["perc", "Percentuale", () => `${nIt(own.length / (t.items.length || 1) * 100)}%`, false], ["last", "Ultimo aggiunto", () => { const x = [...own].sort((a, b) => prGot(b) - prGot(a))[0]; return x ? `ultimo: ${esc(x.text)}` : ""; }, false]]; },
   pokemon: (t) => [["n", "Numero di Pokémon", () => `${t.items.length} Pokémon`], ["avg", "Media dei voti", () => `media ${pkNum(pkMean(t.items.flatMap((i) => pkVotes(t, i))))}`],
@@ -441,13 +448,13 @@ const dtOn = (d, k, def) => d?.on?.[k] ?? def !== false;
 const cardTxt = (t) => { const l = [...cardDets(t).filter(([k, , , def]) => dtOn(t.dt, k, def)).map(([, , f]) => f()), esc(t.dt?.txt || "")].filter(Boolean);
   return `${dtOn(t.dt, "name") ? `<span class="card-name"${dtSty(t.dt, "cn")}>${esc(t.name)}</span>` : ""}${l.length ? `
     <span class="card-sub"${dtSty(t.dt, "cs")}>${l.join(" · ")}</span>` : ""}`; };
-const cardRaw = (t) => t.raw?.(t) ?? `${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard })[t.type]?.(t) ?? `
+const cardRaw = (t) => t.raw?.(t) ?? `${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard, quiz: quizCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         ${cardTxt(t)}`}`;
 const cardIn = (t) => `${httpsUrl(t.img) ? photoHtml(t.img, t.ph) : ""}${phPos(t) === "full" ? `<span class="card-txt">${cardBody(t)}</span>` : cardBody(t)}`;
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi })[tr().type] ?? renderTracker)();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi, quiz: renderQuiz })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
@@ -1254,6 +1261,7 @@ const covList = (t) => { const l = t === "loghi" ? LOGHI : t === "mie" ? db.trac
   : t.type === "pringles" ? t.items.map((i) => [i.text, prImg(i)])
   : t.type === "pokemon" ? t.items.map((i) => [i.n, pkImg(i, true)])
   : t.type === "pkcarte" ? t.items.flatMap((i) => Object.values(i.c || {}).map((c) => [c.n || "", pcImg(c)]))
+  : t.type === "quiz" ? t.items.map((i) => [i.text, httpsUrl(i.img)])
   : t.type === "stadi" ? t.items.map((i) => [i.n, stImg(i)])
   : t.type === "partite" ? t.items.flatMap((i) => [i.h, i.a].map((x) => [paN(x?.n || ""), httpsUrl(x?.l)]))
   : t.tiers ? t.items.flatMap((i) => [i, ...(i.sequels || [])]).flatMap((i) => (i.links || []).map((x) => [i.title, httpsUrl(x.cover)])) : [];
@@ -1380,12 +1388,13 @@ function goHome() { view = { screen: "home" }; q = ""; applyLook(); render(); sc
 // Ricaricata dentro una sezione (aggiornamento, telefono che riapre l'app): si riparte dalla home togliendo i passi rimasti,
 // se no dalla home servivano due Indietro per uscire dall'app.
 if (history.state?.ft) history.go(-(history.state.d || (history.state.ft === "cat" ? 2 : 1)));
-// Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti). navTop = il passo in cima.
+// Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti), "quiz" (un quiz aperto nell'app). navTop = il passo in cima.
 let navTop = null;
-const navPush = (ft) => { history.pushState({ ft, d: ft === "cat" ? 2 : 1 }, ""); navTop = ft; };
+const navPush = (ft) => { history.pushState({ ft, d: ft === "sezione" ? 1 : 2 }, ""); navTop = ft; };
 const tdCatOpen = () => view.screen === "tracker" && !!tr()?.cats?.length && tdView(tr()) !== null;
 addEventListener("popstate", () => {
   const popped = navTop; navTop = history.state?.ft || null;
+  if (popped === "quiz") { if (dlg.className === "qz-play") dlg.close(); return; } // dal quiz si resta nella sezione
   const open = [...document.querySelectorAll("dialog[open]")], pops = [...document.querySelectorAll(":popover-open")];
   if (open.length || pops.length) {
     pops.forEach((p) => p.hidePopover());
@@ -1407,7 +1416,7 @@ const act = {
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
     if (!navTop) navPush("sezione"); // Indietro (telefono, mouse) torna alla home invece di uscire
-    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite", "pokemon", "pkcarte", "stadi"].includes(tr()?.type)) fillAltNames(tr());
+    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite", "pokemon", "pkcarte", "stadi", "quiz"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
@@ -1948,7 +1957,7 @@ Object.assign(act, {
   "cat-move"(b) { const i = +b.dataset.i, j = i + +b.dataset.d; [tdraft[i], tdraft[j]] = [tdraft[j], tdraft[i]]; catsRender(); },
   async "cat-del"(b) {
     const x = tdraft[b.dataset.i], n = tr().type === "conto" ? 0 : tr().items.filter((i) => i.cat === x.id).length;
-    if (n && !(await ask(`Togliere "${x.name || "senza nome"}"? ${tr().type === "libri" ? (n === 1 ? "L'elemento che ha passa" : `Gli ${n} elementi che ha passano`) : n === 1 ? `${tr().type === "cibo" ? "Il cibo" : tr().names ? "Il nome" : "La cosa da fare"} che ha passa` : `${tr().names ? "I" : "Le"} ${n} ${tr().type === "cibo" ? "voci" : tr().names ? "nomi" : "cose da fare"} che ha passano`} a "${tr().type === "conto" ? "Senza categoria" : tdw(tr()).none}" quando salvi.`, { ok: "Togli" }))) return;
+    if (n && !(await ask(`Togliere "${x.name || "senza nome"}"? ${tr().type === "quiz" ? (n === 1 ? "Il quiz che ha passa" : `I ${n} quiz che ha passano`) : tr().type === "libri" ? (n === 1 ? "L'elemento che ha passa" : `Gli ${n} elementi che ha passano`) : n === 1 ? `${tr().type === "cibo" ? "Il cibo" : tr().names ? "Il nome" : "La cosa da fare"} che ha passa` : `${tr().names ? "I" : "Le"} ${n} ${tr().type === "cibo" ? "voci" : tr().names ? "nomi" : "cose da fare"} che ha passano`} a "${tr().type === "conto" ? "Senza categoria" : tdw(tr()).none}" quando salvi.`, { ok: "Togli" }))) return;
     tdraft.splice(b.dataset.i, 1); catsRender();
   },
   "cats-save"() {
@@ -2256,6 +2265,120 @@ Object.assign(act, {
     const t = tr(), i = t.items.find((x) => x.id === b.dataset.id);
     if (!(await ask(`Togliere "${i.text}" dall'elenco dei gusti?`, { ok: "Togli" }))) return;
     todoDel(t, [i.id]); persist(); dlg.close(); renderPringles();
+  },
+});
+
+/* ---------- Quiz: raccolta dei quiz giornalieri, come Quizzes Archive (tracker type "quiz", id "quiz"; 1.17) ----------
+   items: {id, text, url (https), cat, desc, img (https), fav, ext: true = si apre sempre fuori, u}.
+   Si gioca nell'app dentro un <iframe>; molti siti lo vietano e la pagina non può accorgersene: per quelli «Non si vede?» mette ext. */
+let qzQ = ""; // ricerca
+const qzSel = new Set(); // quiz selezionati da aprire insieme (solo finché l'app è aperta)
+const qzUrl = (v) => { v = v.trim(); try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : "https://" + v); return u.protocol === "https:" && u.hostname.includes(".") ? u.href : ""; } catch { return ""; } };
+const qzOut = (i) => !!i.ext || new URL(i.url).origin === location.origin; // stesso indirizzo di FullTrak: mai dentro, potrebbe leggere i token
+const qzCat = (t) => (pref.qzCat === "*fav" || pref.qzCat === "" || t.cats.some((c) => c.id === pref.qzCat) ? pref.qzCat : null);
+const qzCatOf = (t, i) => t.cats.find((c) => c.id === i.cat);
+function quizCard(t) {
+  const l = t.items.filter((i) => httpsUrl(i.img)).sort((a, b) => !!b.fav - !!a.fav || a.text.localeCompare(b.text, "it")).slice(0, 4);
+  return `<span class="card-covers">${l.map((i) => `<img src="${esc(i.img)}" alt="" loading="lazy">`).join("") || tile("#5c6bc0", "🧩", t.items.length, "Quiz")}</span>
+    ${cardTxt(t)}`;
+}
+const qzIcon = (i) => `<span class="qz-ic" aria-hidden="true">🧩<img class="qz-img" src="https://icons.duckduckgo.com/ip3/${esc(new URL(i.url).hostname)}.ico" alt="" loading="lazy"></span>`;
+document.addEventListener("error", (e) => { if (e.target.classList?.contains("qz-img")) e.target.remove(); }, true); // immagine che non si carica: resta 🧩
+function qzTile(t, i) {
+  const c = qzCatOf(t, i), n = esc(i.text), id = esc(i.id);
+  return `<article class="qz-card"><div class="qz-pic" aria-hidden="true">🧩${httpsUrl(i.img) ? `<img class="qz-img" src="${esc(i.img)}" alt="" loading="lazy">` : ""}</div>
+    <div class="qz-head">${qzIcon(i)}<div class="qz-t"><b>${n}</b>${c ? `<small><i class="dot" style="--c:${col(c.color)}"></i>${esc(c.name)}</small>` : ""}</div></div>
+    ${i.desc ? `<p class="qz-desc">${esc(i.desc)}</p>` : ""}
+    <div class="qz-act"><button type="button" class="filled" data-act="qz-play" data-id="${id}" aria-label="Gioca a ${n}">${qzOut(i) ? "↗ Gioca" : "▶ Gioca"}</button>
+      <button type="button" class="icon-btn qz-fav ${i.fav ? "on" : ""}" data-act="qz-fav" data-id="${id}" aria-pressed="${!!i.fav}" aria-label="Preferito: ${n}" title="Preferito">${i.fav ? "★" : "☆"}</button>
+      <button type="button" class="icon-btn" data-act="qz-edit" data-id="${id}" aria-label="Modifica ${n}" title="Modifica">✎</button>
+      <label class="qz-chk" title="Seleziona"><input type="checkbox" data-qz="${id}" ${qzSel.has(i.id) ? "checked" : ""} aria-label="Seleziona ${n}"></label></div></article>`;
+}
+function qzSelBar() {
+  const n = tr().items.filter((i) => qzSel.has(i.id)).length;
+  $("#qz-sel").innerHTML = n ? `<button type="button" class="filled" data-act="qz-openall">↗ Apri selezionati (${n})</button><button type="button" class="text" data-act="qz-none">Deseleziona</button>` : "";
+}
+function renderQuiz() {
+  const t = tr();
+  if (!$("#qzin")) app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header>
+    <main class="wrap"><div class="todo-add"><input id="qz-q" class="search" type="search" placeholder="Cerca un quiz…" aria-label="Cerca un quiz" value="${esc(qzQ)}" autocomplete="off">
+      <button type="button" class="filled" data-act="qz-new">+ Nuovo quiz</button><button type="button" class="tonal" data-act="tcats">Categorie</button></div><div id="qzin"></div></main>`;
+  $("#sync").innerHTML = syncHtml();
+  const list = pref.qzView === "list", cat = qzCat(t), q = qzQ.trim().toLowerCase();
+  const isIn = (i, k) => k === null || (k === "*fav" ? !!i.fav : k === "" ? !qzCatOf(t, i) : i.cat === k);
+  const l = t.items.filter((i) => isIn(i, cat) && (!q || `${i.text} ${i.desc || ""}`.toLowerCase().includes(q))).sort((a, b) => a.text.localeCompare(b.text, "it"));
+  const chip = (k, n, c) => `<button type="button" class="fchip ${cat === k ? "on" : ""}" aria-pressed="${cat === k}" data-act="qz-cat" data-v="${esc(k ?? "*")}">${c ? `<i class="dot" style="--c:${col(c)}"></i>` : ""}${esc(n)} <small>${t.items.filter((i) => isIn(i, k)).length}</small></button>`;
+  const view = (k, n) => `<button type="button" class="${list === (k === "list") ? "on" : ""}" aria-pressed="${list === (k === "list")}" data-act="qz-view" data-v="${k}">${n}</button>`;
+  $("#qzin").innerHTML = `<div class="fchips pr-chips" role="group" aria-label="Categoria">${chip(null, "Tutti")}${chip("*fav", "★ Preferiti")}${t.cats.filter((c) => c.id === cat || t.items.some((i) => i.cat === c.id)).map((c) => chip(c.id, c.name, c.color)).join("")}${cat === "" || t.items.some((i) => !qzCatOf(t, i)) ? chip("", "Senza categoria") : ""}</div>
+    <div class="qz-bar"><div class="seg" role="group" aria-label="Vista">${view("grid", "Griglia")}${view("list", "Elenco")}</div><div id="qz-sel"></div></div>
+    ${l.length ? `<div class="qz-grid ${list ? "list" : ""}">${l.map((i) => qzTile(t, i)).join("")}</div>` : `<p class="sub">${t.items.length ? "Nessun quiz qui." : "Ancora nessun quiz: aggiungi il primo con «+ Nuovo quiz»."}</p>`}`;
+  qzSelBar();
+}
+app.addEventListener("input", (e) => { if (e.target.id === "qz-q") { qzQ = e.target.value; renderQuiz(); } });
+app.addEventListener("change", (e) => { const id = e.target.dataset?.qz; if (id) { qzSel[e.target.checked ? "add" : "delete"](id); qzSelBar(); } });
+// Alla chiusura il riquadro si toglie (ferma anche l'audio). Le pagine girate dentro il quiz restano nella cronologia: si torna
+// dritti al passo della sezione (qzKey), se no il primo Indietro andrebbe a vuoto.
+let qzKey = null;
+dlg.addEventListener("close", () => {
+  const f = dlg.querySelector(".qz-frame"); if (!f) return;
+  f.remove();
+  if (navTop === "quiz") { if (qzKey) navigation.traverseTo(qzKey); else history.back(); }
+});
+function qzDialog(i) {
+  const t = tr(), cat = i ? i.cat : qzCat(t);
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${i ? "Quiz" : "Nuovo quiz"}</h2>
+    <label class="f"><span>Nome</span><input id="qze-name" value="${esc(i ? i.text : qzQ.trim())}" autocomplete="off"></label>
+    <label class="f"><span>Link</span><input id="qze-url" inputmode="url" value="${esc(i?.url || "")}" placeholder="https://…" autocomplete="off"></label>
+    <label class="f"><span>Categoria</span><select id="qze-cat"><option value="">Senza categoria</option>${t.cats.map((c) => `<option value="${esc(c.id)}" ${cat === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+    <label class="f"><span>Descrizione</span><input id="qze-desc" value="${esc(i?.desc || "")}" autocomplete="off"></label>
+    <div class="f"><span class="f-row">Immagine grande <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione dell'immagine">ⓘ</button></span>
+      <p class="sub" hidden>Facoltativa. Su internet premi col tasto destro (o tieni premuto) un'immagine → «Copia indirizzo immagine» e incollalo qui. Deve iniziare con https://.</p>
+      <input id="qze-img" inputmode="url" value="${esc(i?.img || "")}" placeholder="https://…" aria-label="Immagine grande" autocomplete="off"></div>
+    <div class="f"><div class="f-row"><label class="f-check"><input type="checkbox" id="qze-in" ${i?.ext ? "" : "checked"}> Gioca nell'app</label>
+      <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione di Gioca nell'app">ⓘ</button></div>
+      <p class="sub" hidden>Il quiz si apre dentro FullTrak. Alcuni siti lo vietano e resta una pagina vuota o un errore: togli la spunta e si aprirà nel browser. Punteggi e serie di vittorie fatti nell'app sono separati da quelli del browser.</p></div>
+    <div class="actions">${i ? `<button type="button" class="text danger" data-act="qz-del" data-id="${esc(i.id)}">Elimina</button>` : ""}<span class="grow"></span>
+      <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="qz-save" data-id="${esc(i?.id || "")}">Salva</button></div></form>`;
+  dlg.showModal();
+}
+const qzOf = (b) => tr().items.find((x) => x.id === b.dataset.id);
+Object.assign(act, {
+  "qz-cat"(b) { pref.qzCat = b.dataset.v === "*" ? null : b.dataset.v; savePref(); renderQuiz(); },
+  "qz-view"(b) { pref.qzView = b.dataset.v; savePref(); renderQuiz(); },
+  "qz-new"() { qzDialog(null); },
+  "qz-edit"(b) { qzDialog(qzOf(b)); },
+  "qz-info"(b) { const p = b.closest(".f").querySelector("p"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", !p.hidden); },
+  "qz-fav"(b) { const i = qzOf(b); i.fav = !i.fav; i.u = Date.now(); persist(); renderQuiz(); },
+  "qz-none"() { qzSel.clear(); renderQuiz(); },
+  "qz-openall"() { for (const i of tr().items) if (qzSel.has(i.id)) openWeb(i.url); qzSel.clear(); renderQuiz(); },
+  "qz-play"(b) {
+    const i = qzOf(b);
+    if (qzOut(i)) return openWeb(i.url);
+    // sandbox senza allow-top-navigation: il quiz non può mettersi al posto di FullTrak
+    dlg.innerHTML = `<div class="qz-top"><b>${esc(i.text)}</b><button type="button" class="tonal" data-act="qz-ext" data-id="${esc(i.id)}" title="Lo apre nel browser, anche le prossime volte">Non si vede?</button>
+        <button type="button" class="filled" data-act="close">Chiudi</button></div>
+      <iframe class="qz-frame" src="${esc(i.url)}" title="${esc(i.text)}" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox" allow="autoplay; fullscreen; clipboard-write"></iframe>`;
+    dlg.className = "qz-play"; dlg.showModal(); qzKey = window.navigation?.currentEntry?.key || null; navPush("quiz");
+  },
+  "qz-ext"(b) { const i = qzOf(b); i.ext = true; i.u = Date.now(); persist(); dlg.close(); renderQuiz(); openWeb(i.url); toast(`${i.text}: da ora si apre nel browser`); },
+  "qz-save"(b) {
+    const t = tr(), old = b.dataset.id && t.items.find((x) => x.id === b.dataset.id), g = (k) => $("#qze-" + k).value.trim();
+    const o = { text: g("name"), url: qzUrl(g("url")), cat: g("cat"), desc: g("desc"), img: g("img"), ext: !$("#qze-in").checked };
+    if (!o.text) return ask("Scrivi il nome del quiz.", { cancel: null });
+    if (!o.url) return ask("Il link non va bene: deve essere un indirizzo https:// (per esempio https://globle-game.com).", { cancel: null });
+    if (o.img && !httpsUrl(o.img)) return ask("L'indirizzo dell'immagine deve iniziare con https:// (o lascialo vuoto).", { cancel: null });
+    const dup = t.items.find((x) => x !== old && x.url === o.url);
+    if (dup) return ask(`Questo link c'è già: "${dup.text}".`, { cancel: null });
+    if (old) Object.assign(old, o, { u: Date.now() });
+    else { t.items.push({ id: uid(), ...o, fav: false, u: Date.now() }); qzQ = ""; $("#qz-q").value = ""; }
+    persist(); dlg.close(); renderQuiz(); toast(old ? "Salvato ✓" : "Aggiunto ✓");
+  },
+  async "qz-del"(b) {
+    const t = tr(), i = qzOf(b);
+    if (!(await ask(`Eliminare il quiz "${i.text}"?`, { ok: "Elimina" }))) return;
+    todoDel(t, [i.id]); persist(); dlg.close(); renderQuiz();
   },
 });
 
@@ -3378,10 +3501,10 @@ app.addEventListener("submit", (e) => {
 });
 function renderTodoCats() {
   const t = tr(), W = tdw(t), n = (id) => t.items.filter((i) => i.cat === id).length;
-  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${t.proj ? "Progetti" : t.type === "libri" ? "Collezioni della libreria" : t.type === "cibo" ? "Categorie della dispensa" : t.names ? "Categorie delle liste" : "Categorie delle cose da fare"}</h2>
+  dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${t.proj ? "Progetti" : t.type === "quiz" ? "Categorie dei quiz" : t.type === "libri" ? "Collezioni della libreria" : t.type === "cibo" ? "Categorie della dispensa" : t.names ? "Categorie delle liste" : "Categorie delle cose da fare"}</h2>
     ${tdraft.map((x, i) => `<div class="tier-edit cat-edit"><input type="color" value="${col(x.color)}" data-t="${i}.color" aria-label="Colore">
         <input class="num" type="text" value="${esc(x.name)}" data-t="${i}.name" aria-label="Nome" placeholder="${W.ex}">
-        <span class="sub grow">${n(x.id)} ${t.type === "libri" ? "elementi" : t.type === "cibo" ? "voci" : t.names ? "nomi" : "cose"}</span>
+        <span class="sub grow">${n(x.id)} ${t.type === "quiz" ? "quiz" : t.type === "libri" ? "elementi" : t.type === "cibo" ? "voci" : t.names ? "nomi" : "cose"}</span>
         <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="-1" aria-label="Su" ${i ? "" : "disabled"}>↑</button>
         <button type="button" class="x" data-act="cat-move" data-i="${i}" data-d="1" aria-label="Giù" ${i < tdraft.length - 1 ? "" : "disabled"}>↓</button>
         <button type="button" class="x" data-act="cat-del" data-i="${i}" aria-label="Togli">×</button></div>`).join("") || `<p class="sub">${W.nocats}</p>`}
@@ -4136,7 +4259,7 @@ function merge(a, b) {
       for (const [k, v] of Object.entries(x.months || {})) if ((v.u || 0) >= (months[k]?.u || 0)) months[k] = v;
       return { ...base, cats: cw.cats, catsU: cw.catsU, saveGoal: cw.saveGoal, months };
     }
-    if (x.type === "todo" || x.type === "cibo" || x.type === "libri") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
+    if (x.type === "todo" || x.type === "cibo" || x.type === "libri" || x.type === "quiz") { const cw = (x.catsU || 0) >= (y.catsU || 0) ? x : y; return { ...base, cats: cw.cats || [], catsU: cw.catsU || 0 }; }
     if (x.type === "stadi") { const w = (x.critU || 0) >= (y.critU || 0) ? x : y; return { ...base, groups: w.groups, crit: w.crit, critU: w.critU || 0 }; } // voci: blocco unico
     if (x.type === "pokemon") { const pw = (x.peopleU || 0) >= (y.peopleU || 0) ? x : y; return { ...base, people: pw.people || [], peopleU: pw.peopleU || 0 }; } // amici: blocco unico
     if (x.type === "week") { // giorno per giorno e settimana per settimana
@@ -4239,6 +4362,11 @@ window.FT_SELFTEST = () => {
     const d1 = normalize({ trackers: [] }), d2 = normalize({ trackers: [] }), p1 = d1.trackers.find((x) => x.type === "pokemon"), p2 = d2.trackers.find((x) => x.type === "pokemon");
     p2.people = [{ id: "a", name: "A" }]; p2.peopleU = 5;
     console.assert(merge(d1, d2).trackers.find((x) => x.type === "pokemon").people.length === 1, "pokemon: amici nell'unione"); }
+  { const d1 = normalize({ trackers: [] }), d2 = normalize({ trackers: [] }), z = (d) => d.trackers.find((x) => x.type === "quiz"), a = z(d1), b = z(d2); // quiz: unione, tolti, link
+    a.items.push({ id: "a", text: "A", u: 1 }, { id: "x", text: "X", u: 1 }); b.items.push({ id: "b", text: "B", u: 1 }); b.deleted.x = 5; b.cats = b.cats.slice(1); b.catsU = 5;
+    const m = merge(d1, d2), s = JSON.stringify(m);
+    console.assert(z(m).items.map((i) => i.id).join() === "a,b" && z(m).cats.length === a.cats.length - 1 && JSON.stringify(normalize(m)) === s, "quiz: unione");
+    console.assert(qzUrl("www.x.it") === "https://www.x.it/" && !qzUrl("http://x.it") && !qzUrl("javascript:alert(1)") && !qzUrl("ciao") && !qzUrl(""), "quiz: link"); }
   { const d1 = normalize({ trackers: [] }), d2 = normalize({ trackers: [] }), s1 = d1.trackers.find((x) => x.type === "stadi"), s2 = d2.trackers.find((x) => x.type === "stadi");
     s2.crit = s2.crit.slice(1); s2.critU = 5; s1.items.push({ id: "a", n: "X", v: { zona: 6, esterno: 8 }, tot: null, u: 1 });
     const m = merge(d1, d2).trackers.find((x) => x.type === "stadi");

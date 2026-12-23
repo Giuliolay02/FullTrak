@@ -2,6 +2,14 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.17 — 23 dicembre 2026
+- Quiz: nuova sezione per raccogliere i tuoi quiz giornalieri. Con «+ Nuovo quiz» scrivi nome e link; se vuoi anche
+  categoria, descrizione e un'immagine. L'icona del sito arriva da sola.
+- «▶ Gioca» apre il quiz dentro FullTrak. Alcuni siti non lo permettono: premi «Non si vede?» e da lì in poi quel quiz
+  si apre nel browser (si cambia con ✎). Punteggi e serie di vittorie nell'app sono separati da quelli del browser.
+- Ricerca, preferiti con ★, categorie modificabili, vista a griglia o a elenco.
+- Seleziona più quiz e «Apri selezionati» li apre tutti nel browser (sul telefono il browser può fermarsi al primo).
+
 1.16 — 22 dicembre 2026
 - Foto delle sezioni: in ⚙ → Sezioni → ✏️ scegli dove metterla.
   «Sopra»: come prima, al posto dei riquadri.
