@@ -2,6 +2,16 @@
 Il numero della versione si vede in fondo alla schermata d'inizio, con "📜 Novità delle versioni".
 Se sul telefono vedi un numero più vecchio, chiudi e riapri l'app con internet (anche due volte).
 
+1.18 — 23 dicembre 2026
+- Video: nuova sezione per cercare un argomento nei video dei canali YouTube che scegli tu. Con «+ Nuovo canale»
+  incolli il link del canale; il PC legge i video da solo (ogni giorno alle 13) e gli dà tante parole chiave.
+- Cercando una parola i video escono raggruppati per quanto ne parlano: argomento principale, secondario, una
+  sezione, un esempio, un argomento di supporto, un confronto, solo citato o accennato. Con più parole separate da
+  virgola escono i video che parlano di tutte. Tutto in italiano, anche per i video in altre lingue.
+- Toccando un video si apre su YouTube. La ricerca funziona anche dal telefono e senza internet.
+- Sugli schermi grandi le finestre lunghe (per esempio ⚙ Impostazioni) uscivano dallo schermo e i pulsanti in fondo
+  risultavano tagliati: ora la finestra ci sta sempre tutta.
+
 1.17 — 23 dicembre 2026
 - Quiz: nuova sezione per raccogliere i tuoi quiz giornalieri. Con «+ Nuovo quiz» scrivi nome e link; se vuoi anche
   categoria, descrizione e un'immagine. L'icona del sito arriva da sola.

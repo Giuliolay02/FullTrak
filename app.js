@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.17"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.18"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
@@ -52,6 +52,8 @@ const ST_GROUPS = [["sg-stadio", "Stadio"], ["sg-tour", "Tour"], ["sg-shop", "Sh
 const ST_CRIT = [["zona", "Zona", "sg-stadio"], ["esterno", "Esterno", "sg-stadio"], ["spalti", "Spalti", "sg-stadio"], ["interni", "Interni", "sg-stadio"],
   ["guida", "Guida", "sg-tour"], ["cose", "Cose", "sg-tour"], ["memorabilia", "Memorabilia", "sg-tour"], ["fornitura", "Fornitura", "sg-shop"], ["stile", "Stile", "sg-shop"], ["carte", "Carte", "sg-shop"]];
 const stadiBlank = () => ({ id: "stadi", type: "stadi", name: "Stadi", groups: ST_GROUPS.map(([id, name]) => ({ id, name })), crit: ST_CRIT.map(([id, name, g]) => ({ id, name, g })), critU: 0, items: [], deleted: {} });
+// 1.18: Video = canali YouTube scelti; le parole chiave dei loro video stanno in video.json, che scrive solo leggi-video.py (sezione Video più sotto)
+const videoBlank = () => ({ id: "video", type: "video", name: "Video", items: [], deleted: {} });
 // 1.17: Quiz = raccolta dei quiz giornalieri (sezione Quiz più sotto); categorie con id fissi, uguali su ogni dispositivo
 const quizBlank = () => ({ id: "quiz", type: "quiz", name: "Quiz", items: [], deleted: {}, catsU: 0,
   cats: [["parole", "Parole", "#4caf50"], ["geografia", "Geografia", "#2196f3"], ["logica", "Logica", "#9c27b0"], ["matematica", "Matematica", "#ff9800"], ["musica", "Musica", "#e91e63"],
@@ -120,6 +122,7 @@ function normalize(d) {
   if (!d.trackers.some((t) => t.type === "pkcarte")) d.trackers.push(pkcarteBlank()); // 1.14: carte pokémon
   if (!d.trackers.some((t) => t.type === "stadi")) d.trackers.push(stadiBlank()); // 1.14: stadi
   if (!d.trackers.some((t) => t.type === "quiz")) d.trackers.push(quizBlank()); // 1.17: quiz
+  if (!d.trackers.some((t) => t.type === "video")) d.trackers.push(videoBlank()); // 1.18: video
   if (!d.trackers.some((t) => t.id === "liste")) d.trackers.push(listeBlank()); // 1.7: liste // 1.7: progetti (cose da fare per progetto)
   for (const t of d.trackers) {
     if (t.type === "conto") { // 1.6: le voci tutte in minuscolo (uguale su ogni dispositivo: non cambia u)
@@ -129,6 +132,7 @@ function normalize(d) {
     }
     if (t.type === "libri") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "quiz") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
+    if (t.type === "video") { t.items ??= []; t.deleted ??= {}; continue; }
     if (t.type === "cibo") { t.items ??= []; t.deleted ??= {}; t.cats ??= []; t.catsU ??= 0; continue; }
     if (t.type === "pringles") { t.items ??= []; t.deleted ??= {}; prSeed(t); continue; }
     if (t.type === "stadi") { const b = stadiBlank(); t.items ??= []; t.deleted ??= {}; t.groups ??= b.groups; t.crit ??= b.crit; t.critU ??= 0; continue; }
@@ -431,6 +435,7 @@ const DETS = {
       ["oggi", "Menù di oggi", () => { const p = MEALS.map(([k]) => pastoOf(t, todayIdx(), k)).filter((x) => x?.ing?.length), x = p.map((y) => pastoSt(t, y)); return !p.length ? "" : x.includes("out") ? "oggi manca qualcosa" : x.includes("low") ? "oggi sta finendo qualcosa" : "oggi c'è tutto"; }, false]]; },
   libri: (t) => [["n", "Numero di elementi", () => nOf(t.items.length, "elemento", "elementi")], ["cats", "Numero di collezioni", () => (t.cats.length ? nOf(t.cats.length, "collezione", "collezioni") : "")], ...lbDets(t.items)],
   quiz: (t) => [["n", "Numero di quiz", () => `${t.items.length} quiz`], ["fav", "Preferiti", () => { const n = t.items.filter((i) => i.fav).length; return n ? nOf(n, "preferito", "preferiti") : ""; }, false]],
+  video: (t) => [["n", "Numero di canali", () => nOf(t.items.length, "canale", "canali")]],
   pringles: (t) => { const own = t.items.filter((i) => i.have); return [["n", "Gusti che hai", () => `${own.length} gusti su ${t.items.length}`],
     ["perc", "Percentuale", () => `${nIt(own.length / (t.items.length || 1) * 100)}%`, false], ["last", "Ultimo aggiunto", () => { const x = [...own].sort((a, b) => prGot(b) - prGot(a))[0]; return x ? `ultimo: ${esc(x.text)}` : ""; }, false]]; },
   pokemon: (t) => [["n", "Numero di Pokémon", () => `${t.items.length} Pokémon`], ["avg", "Media dei voti", () => `media ${pkNum(pkMean(t.items.flatMap((i) => pkVotes(t, i))))}`],
@@ -448,13 +453,13 @@ const dtOn = (d, k, def) => d?.on?.[k] ?? def !== false;
 const cardTxt = (t) => { const l = [...cardDets(t).filter(([k, , , def]) => dtOn(t.dt, k, def)).map(([, , f]) => f()), esc(t.dt?.txt || "")].filter(Boolean);
   return `${dtOn(t.dt, "name") ? `<span class="card-name"${dtSty(t.dt, "cn")}>${esc(t.name)}</span>` : ""}${l.length ? `
     <span class="card-sub"${dtSty(t.dt, "cs")}>${l.join(" · ")}</span>` : ""}`; };
-const cardRaw = (t) => t.raw?.(t) ?? `${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard, quiz: quizCard })[t.type]?.(t) ?? `
+const cardRaw = (t) => t.raw?.(t) ?? `${({ conto: contoCard, todo: todoCard, week: weekCard, cibo: ciboCard, libri: libriCard, pringles: pringlesCard, partite: partiteCard, pokemon: pokemonCard, stadi: stadiCard, quiz: quizCard, video: videoCard })[t.type]?.(t) ?? `
         ${homeCovers(t).length ? `<span class="card-covers">${homeCovers(t).map((c) => `<img src="${esc(c)}" alt="" loading="lazy">`).join("")}</span>` : ""}
         ${cardTxt(t)}`}`;
 const cardIn = (t) => `${httpsUrl(t.img) ? photoHtml(t.img, t.ph) : ""}${phPos(t) === "full" ? `<span class="card-txt">${cardBody(t)}</span>` : cardBody(t)}`;
 function render() {
   if (drag) return;
-  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi, quiz: renderQuiz })[tr().type] ?? renderTracker)();
+  if (view.screen === "tracker" && tr()) return (({ conto: renderConto, todo: renderTodo, week: renderWeek, cibo: renderCibo, libri: renderLibri, pringles: renderPringles, partite: renderPartite, pokemon: renderPokemon, stadi: renderStadi, quiz: renderQuiz, video: renderVideo })[tr().type] ?? renderTracker)();
   view = { screen: "home" };
   app.innerHTML = `<header class="bar"><h1>FullTrak</h1>${syncHtml()}
       <button class="icon-btn" data-act="settings" aria-label="Impostazioni">⚙</button></header>
@@ -1416,7 +1421,7 @@ const act = {
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
     if (!navTop) navPush("sezione"); // Indietro (telefono, mouse) torna alla home invece di uscire
-    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite", "pokemon", "pkcarte", "stadi", "quiz"].includes(tr()?.type)) fillAltNames(tr());
+    if (!["conto", "todo", "week", "cibo", "libri", "pringles", "partite", "pokemon", "pkcarte", "stadi", "quiz", "video"].includes(tr()?.type)) fillAltNames(tr());
   },
   add() { openEdit(null); },
   edit(b) { openEdit(b.dataset.id); },
@@ -2379,6 +2384,133 @@ Object.assign(act, {
     const t = tr(), i = qzOf(b);
     if (!(await ask(`Eliminare il quiz "${i.text}"?`, { ok: "Elimina" }))) return;
     todoDel(t, [i.id]); persist(); dlg.close(); renderQuiz();
+  },
+});
+
+/* ---------- Video: parole chiave dei video dei canali YouTube (tracker type "video", id "video"; 1.18) ----------
+   items: i canali {id, text, url, u}. video.json (repo privato, lo scrive solo leggi-video.py, qui si legge soltanto):
+   {v:1, canali:{<id canale>:{nome, tot, letti, no, quando, err}}, video:{<id YouTube>:{c, t, o?, d, k:[[parole]×8]}}} (k nell'ordine di VD_LIV). */
+const VD_LIV = [["🎯", "Argomento principale"], ["📌", "Argomento secondario"], ["📑", "Sezione del video"], ["🧪", "Esempio o caso"],
+  ["🧱", "Argomento di supporto"], ["⚖️", "Confronto"], ["👤", "Citato"], ["💬", "Solo accennato"], ["📝", "Solo nel titolo"]];
+let vdQ = "", vdMax = 100, vdData = null, vdSha = "", vdIdx = [], vdNote = "", vdBusy = false;
+const vdNorm = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const vdDate = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || "") ? d.split("-").reverse().join("/") : "");
+// Indirizzo del canale in forma unica; "" = non è un canale YouTube
+function vdChan(v) {
+  v = v.trim();
+  try {
+    const u = new URL(v.startsWith("@") ? "https://www.youtube.com/" + v : /^https?:/i.test(v) ? v : "https://" + v);
+    const m = /^(www\.|m\.)?youtube\.com$/.test(u.hostname) && u.pathname.match(/^\/(@[^/]+|(?:channel|c|user)\/[^/]+)(?:\/[a-z]*)?\/?$/);
+    return m ? "https://www.youtube.com/" + m[1] : "";
+  } catch { return ""; }
+}
+const vdName = (url) => { const s = url.split("/").pop(); try { return decodeURIComponent(s); } catch { return s; } };
+function vdIndex(data) {
+  return Object.entries(data?.video || {}).filter(([id, v]) => /^[\w-]{11}$/.test(id) && Array.isArray(v.k))
+    .map(([id, v]) => ({ id, v, k: v.k.map((l) => l.map((p) => [p, vdNorm(p)])), title: vdNorm(`${v.t} ${v.o || ""}`) }));
+}
+// Più parole separate da virgola = il video deve parlarne di tutte; il suo livello è il più basso tra quelli trovati
+function vdSearch(idx, query) {
+  const terms = vdNorm(query).split(",").map((x) => x.trim()).filter(Boolean)
+    .map((x) => new RegExp("(?<![\\p{L}\\p{N}])" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u"));
+  if (!terms.length) return [];
+  const out = [];
+  for (const e of idx) {
+    let worst = 0; const hits = [];
+    for (const re of terms) {
+      let lv = e.k.findIndex((l) => l.some(([, n]) => re.test(n))), words = [];
+      if (lv >= 0) words = e.k[lv].filter(([, n]) => re.test(n)).map(([p]) => p);
+      else if (re.test(e.title)) lv = VD_LIV.length - 1;
+      else break;
+      worst = Math.max(worst, lv); hits.push([lv, words]);
+    }
+    if (hits.length === terms.length) out.push({ ...e, lv: worst, hits });
+  }
+  return out.sort((a, b) => a.lv - b.lv || String(b.v.d).localeCompare(String(a.v.d)));
+}
+function vdSet(text, sha) { vdData = JSON.parse(text); vdSha = sha; vdIdx = vdIndex(vdData); }
+// Copia nella Cache del browser (localStorage non ha posto): poi, con internet, si scarica solo se è cambiato
+async function vdLoad() {
+  if (vdBusy) return;
+  vdBusy = true; vdNote = "";
+  const paint = () => { if (view.screen === "tracker" && tr()?.type === "video") renderVideo(); };
+  try {
+    const box = await window.caches?.open("fulltrak-video");
+    if (!vdData) { const c = await box?.match("video.json"); if (c) { vdSet(await c.text(), c.headers.get("x-sha") || ""); paint(); } }
+    if (cfg) {
+      const r = await gh("GET", undefined, "video.json");
+      if (r.ok) {
+        const j = await r.json();
+        if (j.sha !== vdSha) { const text = await ghText(j); vdSet(text, j.sha); await box?.put("video.json", new Response(text, { headers: { "x-sha": j.sha } })); }
+      } else if (r.status !== 404) throw new Error("GitHub " + r.status);
+    }
+  } catch (err) { console.error(err); vdNote = "Non riesco a scaricare l'elenco aggiornato: " + (vdData ? "vedi l'ultima copia." : "controlla internet."); }
+  vdBusy = false; paint();
+}
+function videoCard(t) {
+  return `<span class="card-covers">${tile("#e53935", "🎬", t.items.length, "Canali")}</span>
+    ${cardTxt(t)}`;
+}
+function renderVideo() {
+  const t = tr();
+  if (!$("#vdin")) {
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
+      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+      <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header>
+    <main class="wrap"><div class="todo-add"><input id="vd-q" class="search" type="search" placeholder="Cerca (es. gatto, fisica)…" aria-label="Cerca nei video" value="${esc(vdQ)}" autocomplete="off">
+      <button type="button" class="filled" data-act="vd-new">+ Nuovo canale</button></div><div id="vdin"></div></main>`;
+    vdLoad();
+  }
+  $("#sync").innerHTML = syncHtml();
+  $("#vdin").innerHTML = (vdNote ? `<p class="sub">${esc(vdNote)}</p>` : "") + (vdQ.trim() ? vdResults() : vdChannels(t));
+}
+function vdResults() {
+  const l = vdSearch(vdIdx, vdQ);
+  if (!l.length) return `<p class="sub">${vdIdx.length ? "Nessun video ne parla." : vdBusy ? "Carico l'elenco dei video…" : "Ancora nessun video letto."}</p>`;
+  let h = `<p class="sub">${nOf(l.length, "video", "video")}</p>`, last = -1;
+  for (const e of l.slice(0, vdMax)) {
+    if (e.lv !== last) { last = e.lv; h += `<h2 class="vd-h">${VD_LIV[e.lv][0]} ${VD_LIV[e.lv][1]} <small>${l.filter((x) => x.lv === e.lv).length}</small></h2>`; }
+    const words = e.hits.flatMap(([lv, w]) => w.map((p) => `<span class="chip">${VD_LIV[lv][0]} ${esc(p)}</span>`)).join("");
+    h += `<button type="button" class="vd-item" data-act="vd-open" data-id="${esc(e.id)}"><b>${esc(e.v.t)}</b>${e.v.o ? `<small>${esc(e.v.o)}</small>` : ""}
+      <small>${[esc(vdData.canali?.[e.v.c]?.nome || ""), vdDate(e.v.d)].filter(Boolean).join(" · ")}</small>${words ? `<span class="vd-words">${words}</span>` : ""}</button>`;
+  }
+  return h + (l.length > vdMax ? `<button type="button" class="tonal vd-more" data-act="vd-more">Mostra altri (${l.length - vdMax})</button>` : "");
+}
+function vdChannels(t) {
+  if (!t.items.length) return `<p class="sub">Ancora nessun canale: aggiungi il primo con «+ Nuovo canale» incollando il suo link.</p>`;
+  const rows = [...t.items].sort((a, b) => a.text.localeCompare(b.text, "it")).map((c) => {
+    const i = vdData?.canali?.[c.id], name = i?.nome || c.text;
+    const stato = !i ? "in attesa della prima lettura" : [`letti ${i.letti} su ${i.tot}`, i.no ? `${i.no} non leggibili` : "", vdDate(i.quando) ? "ultima lettura " + vdDate(i.quando) : ""].filter(Boolean).join(" · ");
+    return `<div class="vd-ch"><div class="vd-ch-t"><b>${esc(name)}</b><small>${esc(stato)}</small>${i?.err ? `<small class="vd-err">${esc(i.err)}</small>` : ""}</div>
+      <button type="button" class="icon-btn" data-act="vd-chan" data-id="${esc(c.id)}" title="Apri il canale" aria-label="Apri il canale ${esc(name)}">↗</button>
+      <button type="button" class="icon-btn" data-act="vd-del" data-id="${esc(c.id)}" title="Togli il canale" aria-label="Togli il canale ${esc(name)}">✕</button></div>`;
+  }).join("");
+  const hint = vdIdx.length ? `${nOf(vdIdx.length, "video letto", "video letti")}. Scrivi una parola qui sopra per cercare.`
+    : !cfg ? "Per vedere i video letti collega GitHub in ⚙ Impostazioni." : "I video si leggono da soli sul PC, una volta al giorno: qui compaiono dopo la prima lettura.";
+  return `<p class="sub">${hint}</p>${rows}`;
+}
+app.addEventListener("input", (e) => { if (e.target.id === "vd-q") { vdQ = e.target.value; vdMax = 100; renderVideo(); } });
+Object.assign(act, {
+  "vd-open"(b) { openWeb("https://www.youtube.com/watch?v=" + b.dataset.id); },
+  "vd-chan"(b) { const c = tr().items.find((x) => x.id === b.dataset.id); if (vdChan(c.url)) openWeb(c.url); },
+  "vd-more"() { vdMax += 100; renderVideo(); },
+  "vd-new"() {
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Nuovo canale</h2>
+      <label class="f"><span>Link del canale</span><input id="vde-url" inputmode="url" placeholder="https://www.youtube.com/@…" autocomplete="off"></label>
+      <div class="actions"><span class="grow"></span><button type="button" class="text" data-act="close">Annulla</button><button class="filled" data-act="vd-save">Aggiungi</button></div></form>`;
+    dlg.showModal();
+  },
+  "vd-save"() {
+    const t = tr(), url = vdChan($("#vde-url").value);
+    if (!url) return ask("Incolla il link di un canale YouTube (per esempio https://www.youtube.com/@nomecanale), non quello di un singolo video.", { cancel: null });
+    if (t.items.some((c) => c.url.toLowerCase() === url.toLowerCase())) return ask("Questo canale c'è già.", { cancel: null });
+    t.items.push({ id: uid(), text: vdName(url), url, u: Date.now() });
+    persist(); dlg.close(); renderVideo(); toast("Aggiunto ✓");
+  },
+  async "vd-del"(b) {
+    const t = tr(), c = t.items.find((x) => x.id === b.dataset.id);
+    if (!(await ask(`Togliere il canale "${vdData?.canali?.[c.id]?.nome || c.text}"? Alla prossima lettura spariscono anche i suoi video.`, { ok: "Togli" }))) return;
+    todoDel(t, [c.id]); persist(); renderVideo();
   },
 });
 
@@ -4234,7 +4366,7 @@ const ghText = async (j) => {
   if (!r.ok) throw new Error("GitHub " + r.status);
   return b64dec((await r.json()).content);
 };
-const gh = (method, body) => fetch(`https://api.github.com/repos/${cfg.repo}/contents/${FILE}`, { method, cache: "no-store",
+const gh = (method, body, file = FILE) => fetch(`https://api.github.com/repos/${cfg.repo}/contents/${file}`, { method, cache: "no-store",
   headers: { Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json" }, body: body && JSON.stringify(body) });
 
 /* Unione: per ogni serie vince la modifica più recente (u); le cancellate restano cancellate; le fasce come blocco unico. */
@@ -4400,6 +4532,14 @@ window.FT_SELFTEST = () => {
       console.assert(merge(a, b).trackers.find((x) => x.type === "cibo").ph?.z === 70, "foto delle sezioni: dispositivo con la versione vecchia"); }
   console.assert(tagsParse(" #Salotto, cucina,salotto ,, ").join() === "Salotto,cucina", "tag: lettura");
   console.assert([{ due: "", c: 1 }, { due: "2026-12-20", c: 3 }, { due: "2026-12-01", c: 2 }].sort(todoSort).map((x) => x.c).join() === "2,3,1", "cose da fare: ordine");
+  { const k = (...l) => VD_LIV.slice(0, 8).map((_, i) => l[i] || []), // video: ricerca, livelli, indirizzi, unione
+      idx = vdIndex({ video: { aaaaaaaaaaa: { c: "1", t: "Gatti", d: "2026-01-01", k: k(["Gatto"], [], [], [], [], [], [], ["cane"]) }, bbbbbbbbbbb: { c: "1", t: "Città", d: "2026-02-01", k: k(["cane"]) }, "no": { k: k(["cane"]) } } });
+    const ids = (q) => vdSearch(idx, q).map((e) => e.id[0] + e.lv).join();
+    console.assert(ids("gatt") === "a0" && ids("cane") === "b0,a7" && ids("CANE, gatto") === "a7" && ids("citta") === "b8" && !ids("atto") && !ids("(") && !ids(" , "), "video: ricerca");
+    console.assert(vdChan("@Nome") === "https://www.youtube.com/@Nome" && vdChan("youtube.com/@Nome/videos") === "https://www.youtube.com/@Nome" && vdChan("https://m.youtube.com/channel/UCx") === "https://www.youtube.com/channel/UCx"
+      && !vdChan("https://www.youtube.com/watch?v=x") && !vdChan("https://evil.com/@x") && !vdChan("ciao"), "video: indirizzi dei canali");
+    const f = (items, deleted = {}) => normalize({ trackers: [{ ...videoBlank(), items, deleted }] }), m = merge(f([{ id: "a", u: 1 }, { id: "b", u: 1 }]), f([{ id: "c", u: 1 }], { b: 2 }));
+    console.assert(m.trackers.find((x) => x.type === "video").items.map((i) => i.id).join() === "a,c", "video: unione"); }
   return "ok";
 };
 
