@@ -566,12 +566,24 @@
   .pr-tile.miss .pr-pic { filter: grayscale(1); opacity: .55; } .pr-tile.miss .pr-name { color: var(--muted); }
   .pr-ed { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--m3); color: inherit; font-size: 14px; opacity: .85; }
   /* Quiz */
-  .vd-h { margin: 16px 0 6px; font-size: 16px; } .vd-h small { color: var(--muted); font-weight: 400; }
-  .vd-item { display: grid; gap: 4px; width: 100%; margin-bottom: 8px; padding: 10px 14px; text-align: left; border: 0; border-radius: 12px; background: var(--m1); color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
-  .vd-item small, .vd-ch small { color: var(--muted); } .vd-words { display: flex; flex-wrap: wrap; gap: 4px; }
+  .vd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; } .vd-bar .sub { flex: 1; margin: 0; } .vd-bar .seg { flex: 0 1 220px; } .vd-bar .seg button { min-height: 44px; }
+  .vd-list { display: grid; grid-template-columns: 1fr; gap: 8px; } .vd-list.tiles { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  @media (max-width: 560px) { .vd-list.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .vd-list.tiles .vd-tx { padding: 0 8px; font-size: 14px; } }
+  .vd-h { grid-column: 1 / -1; margin: 8px 0 0; font-size: 16px; } .vd-h small { color: var(--muted); font-weight: 400; }
+  .vd-why { grid-column: 1 / -1; margin: 0; }
+  .vd-why-b { margin-left: 8px; vertical-align: 2px; }
+  .vd-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-width: 0; padding: 8px 12px 8px 8px; text-align: left; border: 0; border-radius: 12px; background: var(--m1); color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+  .vd-thumb { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 9; display: grid; place-items: center; font-size: 24px; border-radius: 8px; background: var(--m3); overflow: hidden; }
+  .vd-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .vd-tx { display: grid; gap: 4px; min-width: 0; align-content: start; }
+  .vd-list.tiles .vd-item { flex-direction: column; align-items: stretch; gap: 8px; padding: 0 0 10px; overflow: hidden; }
+  .vd-list.tiles .vd-thumb { width: 100%; border-radius: 0; font-size: 40px; } .vd-list.tiles .vd-tx { padding: 0 12px; }
   .vd-more { display: block; margin: 8px auto; }
-  .vd-ch { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--m1); }
-  .vd-ch-t { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } .vd-ch button { flex: none; } .vd-ch small.vd-err { color: var(--mp); }
+  .vd-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .vd-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 14px 8px; border: 0; border-radius: 16px; background: var(--m1); color: inherit; font: inherit; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+  .vd-pic { position: relative; flex: none; width: 88px; height: 88px; display: grid; place-items: center; font-size: 36px; border-radius: 999px; background: var(--m3); overflow: hidden; }
+  .vd-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .vd-err { color: var(--mp); }
   .qz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; } .qz-bar .seg { flex: 0 1 240px; } .qz-bar .seg button { min-height: 44px; } #qz-sel { display: flex; flex-wrap: wrap; gap: 8px; } #qz-sel button { min-height: 44px; }
   .qz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .qz-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: 16px; background: var(--m1); overflow: hidden; box-shadow: 0 1px 4px #0003; }
@@ -594,7 +606,8 @@
   .qz-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; } .qz-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .qz-top button { flex: none; min-height: 44px; padding: 8px 14px; }
   .qz-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
   .f-row { display: flex; align-items: center; gap: 6px; }
-  .info-b { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--mout); background: none; color: inherit; font-size: 15px; }
+  /* ⓘ: cerchio piccolo, ma al dito risponde un'area di circa 44 px */
+  .info-b { position: relative; flex: none; width: 20px; height: 20px; min-width: 0; min-height: 0; padding: 0; border-radius: 999px; font: italic 600 12px/1 Georgia, serif; cursor: pointer; border: 1px solid var(--mout); background: none; color: inherit; } .info-b::after { content: ""; position: absolute; inset: -12px; }
   .f-check { display: flex; align-items: center; gap: 8px; min-height: 44px; } .f-check input { width: 22px; height: 22px; }
   /* Partite (calcio) */
   .pa-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }

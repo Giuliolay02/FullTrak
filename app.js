@@ -2,7 +2,7 @@
 /* FullTrak: lista di tracciamenti. Per ora un solo tipo: "animanga" (tier list di anime e manga).
    Dati: localStorage "fulltrak-dati" + file fulltrak.json in un repo GitHub privato (sincronizzazione). */
 
-const FT_VERSION = "1.18"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
+const FT_VERSION = "1.19"; // la scrive "Pubblica FullTrak.ps1": non cambiarla a mano
 const FT_FORMAT = 1; // formato di fulltrak.json (campo v): si alza solo quando una versione vecchia dell'app rovinerebbe i dati nuovi, insieme alla conversione in normalize
 const KEY = "fulltrak-dati", KCFG = "fulltrak-github", KVIEW = "fulltrak-vista", FILE = "fulltrak.json";
 const DEFAULT_TYPES = [["A", "Anime"], ["M", "Manga"], ["W", "Manhwa"], ["H", "Manhua"], ["S", "Sequel"], ["O", "SpinOff"]];
@@ -1393,7 +1393,7 @@ function goHome() { view = { screen: "home" }; q = ""; applyLook(); render(); sc
 // Ricaricata dentro una sezione (aggiornamento, telefono che riapre l'app): si riparte dalla home togliendo i passi rimasti,
 // se no dalla home servivano due Indietro per uscire dall'app.
 if (history.state?.ft) history.go(-(history.state.d || (history.state.ft === "cat" ? 2 : 1)));
-// Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti), "quiz" (un quiz aperto nell'app). navTop = il passo in cima.
+// Passi: "sezione" (aperta dalla home), "cat" (una scheda categoria aperta in Cose da fare/Liste/Progetti), "canali" (i canali nella sezione Video), "quiz" (un quiz aperto nell'app). navTop = il passo in cima.
 let navTop = null;
 const navPush = (ft) => { history.pushState({ ft, d: ft === "sezione" ? 1 : 2 }, ""); navTop = ft; };
 const tdCatOpen = () => view.screen === "tracker" && !!tr()?.cats?.length && tdView(tr()) !== null;
@@ -1407,6 +1407,7 @@ addEventListener("popstate", () => {
     if (popped) navPush(popped);
     return;
   }
+  if (navTop === "sezione" && vdCh && tr()?.type === "video") { vdCh = false; renderVideo(); scrollTo(0, 0); return; } // dai canali agli ultimi video
   if (navTop === "sezione" && tdCatOpen()) { pref.tdView = { ...pref.tdView, [tr().id]: null }; savePref(); render(); scrollTo(0, 0); return; } // dalla categoria all'elenco delle categorie
   if (view.screen !== "home") goHome();
 });
@@ -1414,9 +1415,9 @@ addEventListener("popstate", () => {
 /* ---------- Azioni (pulsanti con data-act) ---------- */
 const act = {
   hs: (b) => { const r = b.parentElement.querySelector(".fchips"); r.scrollBy({ left: +b.dataset.d * r.clientWidth * 0.7, behavior: "smooth" }); },
-  home() { const n = navTop === "cat" ? 2 : navTop ? 1 : 0; if (n) { navTop = null; history.go(-n); } else goHome(); }, // toglie i passi dalla cronologia (popstate → goHome)
+  home() { const n = navTop === "cat" || navTop === "canali" ? 2 : navTop ? 1 : 0; if (n) { navTop = null; history.go(-n); } else goHome(); }, // toglie i passi dalla cronologia (popstate → goHome)
   open(b) {
-    view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = "";
+    view = { screen: "tracker", id: b.dataset.id }; app.innerHTML = ""; vdCh = false;
     if (tr()?.type === "conto") { view.month = contoStart(tr()); flt = structuredClone(FLT0); }
     if (tr()?.type === "week") view.week = mondayOf(ymd());
     applyLook(); render(); scrollTo(0, 0);
@@ -2236,7 +2237,7 @@ function prDialog(i) {
   dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${i ? "Gusto" : "Nuovo gusto"}</h2>
     <label class="f"><span>Nome</span><input id="pre-name" value="${esc(i ? i.text : prQ.trim())}" autocomplete="off"></label>
     <label class="f"><span>Dove si trova</span><select id="pre-cat">${PR_CATS.map(([k, n]) => `<option value="${k}" ${(i?.cat || prCat() || "it") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <div class="f"><span class="f-row">Foto (indirizzo dell'immagine) <button type="button" class="info-b" data-act="pr-info" aria-expanded="false" aria-label="Spiegazione">ⓘ</button></span>
+    <div class="f"><span class="f-row">Foto (indirizzo dell'immagine) <button type="button" class="info-b" data-act="pr-info" aria-expanded="false" aria-label="Spiegazione">i</button></span>
       <p class="sub pr-info" hidden>Su internet tieni premuta la foto della confezione → «Copia indirizzo immagine» e incollalo qui. Deve iniziare con https://.${i && PR_IMG.get(i.id) ? " Vuoto = la foto dell'elenco." : ""}</p>
       <input id="pre-img" inputmode="url" value="${esc(i?.img || "")}" placeholder="https://…" autocomplete="off"></div>
     ${i ? "" : `<label class="f-check"><input type="checkbox" id="pre-have" checked> Ce l'ho</label>`}
@@ -2338,11 +2339,11 @@ function qzDialog(i) {
     <label class="f"><span>Link</span><input id="qze-url" inputmode="url" value="${esc(i?.url || "")}" placeholder="https://…" autocomplete="off"></label>
     <label class="f"><span>Categoria</span><select id="qze-cat"><option value="">Senza categoria</option>${t.cats.map((c) => `<option value="${esc(c.id)}" ${cat === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
     <label class="f"><span>Descrizione</span><input id="qze-desc" value="${esc(i?.desc || "")}" autocomplete="off"></label>
-    <div class="f"><span class="f-row">Immagine grande <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione dell'immagine">ⓘ</button></span>
+    <div class="f"><span class="f-row">Immagine grande <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione dell'immagine">i</button></span>
       <p class="sub" hidden>Facoltativa. Su internet premi col tasto destro (o tieni premuto) un'immagine → «Copia indirizzo immagine» e incollalo qui. Deve iniziare con https://.</p>
       <input id="qze-img" inputmode="url" value="${esc(i?.img || "")}" placeholder="https://…" aria-label="Immagine grande" autocomplete="off"></div>
     <div class="f"><div class="f-row"><label class="f-check"><input type="checkbox" id="qze-in" ${i?.ext ? "" : "checked"}> Gioca nell'app</label>
-      <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione di Gioca nell'app">ⓘ</button></div>
+      <button type="button" class="info-b" data-act="qz-info" aria-expanded="false" aria-label="Spiegazione di Gioca nell'app">i</button></div>
       <p class="sub" hidden>Il quiz si apre dentro FullTrak. Alcuni siti lo vietano e resta una pagina vuota o un errore: togli la spunta e si aprirà nel browser. Punteggi e serie di vittorie fatti nell'app sono separati da quelli del browser.</p></div>
     <div class="actions">${i ? `<button type="button" class="text danger" data-act="qz-del" data-id="${esc(i.id)}">Elimina</button>` : ""}<span class="grow"></span>
       <button type="button" class="text" data-act="close">Annulla</button><button type="button" class="filled" data-act="qz-save" data-id="${esc(i?.id || "")}">Salva</button></div></form>`;
@@ -2389,10 +2390,13 @@ Object.assign(act, {
 
 /* ---------- Video: parole chiave dei video dei canali YouTube (tracker type "video", id "video"; 1.18) ----------
    items: i canali {id, text, url, u}. video.json (repo privato, lo scrive solo leggi-video.py, qui si legge soltanto):
-   {v:1, canali:{<id canale>:{nome, tot, letti, no, quando, err}}, video:{<id YouTube>:{c, t, o?, d, k:[[parole]×8]}}} (k nell'ordine di VD_LIV). */
-const VD_LIV = [["🎯", "Argomento principale"], ["📌", "Argomento secondario"], ["📑", "Sezione del video"], ["🧪", "Esempio o caso"],
-  ["🧱", "Argomento di supporto"], ["⚖️", "Confronto"], ["👤", "Citato"], ["💬", "Solo accennato"], ["📝", "Solo nel titolo"]];
-let vdQ = "", vdMax = 100, vdData = null, vdSha = "", vdIdx = [], vdNote = "", vdBusy = false;
+   {v:1, canali:{<id canale>:{nome, img, tot, letti, no, quando, err}}, video:{<id YouTube>:{c, t, o?, d, k:[[parole]×8]}}} (k nell'ordine di VD_LIV). */
+const VD_LIV = [["🎯", "Argomento principale", "Il video parla proprio di questo."], ["📌", "Argomento secondario", "Trattato a lungo, ma non è il tema del video."],
+  ["📑", "Sezione del video", "Ha una parte o un capitolo suo."], ["🧪", "Esempio o caso", "Raccontato per mostrare qualcosa: un esperimento, una storia, un viaggio."],
+  ["🧱", "Argomento di supporto", "Spiegato solo per far capire il resto."], ["⚖️", "Confronto", "Messo a paragone con l'argomento."],
+  ["👤", "Citato", "Persona, luogo, libro, studio o prodotto nominato con un ruolo."], ["💬", "Solo accennato", "Detto di passaggio."],
+  ["📝", "Solo nel titolo", "La parola è nel titolo del video ma non tra le sue parole chiave."]];
+let vdQ = "", vdCh = false, vdMax = 100, vdData = null, vdSha = "", vdIdx = [], vdNote = "", vdBusy = false;
 const vdNorm = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const vdDate = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || "") ? d.split("-").reverse().join("/") : "");
 // Indirizzo del canale in forma unica; "" = non è un canale YouTube
@@ -2451,48 +2455,77 @@ function videoCard(t) {
   return `<span class="card-covers">${tile("#e53935", "🎬", t.items.length, "Canali")}</span>
     ${cardTxt(t)}`;
 }
+// vdCh = sezione a parte dei canali (un passo "canali" nella cronologia: Indietro torna agli ultimi video)
 function renderVideo() {
-  const t = tr();
-  if (!$("#vdin")) {
-    app.innerHTML = `<header class="bar"><button class="pill" data-act="home" aria-label="Torna a FullTrak">←<span class="pill-t"> FullTrak</span></button>
-      <h1>${esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
+  const t = tr(), v = vdCh ? "ch" : "v";
+  if ($("#vdin")?.dataset.v !== v) {
+    app.innerHTML = `<header class="bar"><button class="pill" data-act="${vdCh ? "vd-back" : "home"}" aria-label="Torna a ${vdCh ? esc(t.name) : "FullTrak"}">←<span class="pill-t"> ${vdCh ? esc(t.name) : "FullTrak"}</span></button>
+      <h1>${vdCh ? "Canali" : esc(t.name)}</h1><span id="sync">${syncHtml()}</span>
       <button type="button" class="icon-btn" data-act="track-look" title="Aspetto di questo tracciamento">🎨</button></header>
-    <main class="wrap"><div class="todo-add"><input id="vd-q" class="search" type="search" placeholder="Cerca (es. gatto, fisica)…" aria-label="Cerca nei video" value="${esc(vdQ)}" autocomplete="off">
-      <button type="button" class="filled" data-act="vd-new">+ Nuovo canale</button></div><div id="vdin"></div></main>`;
+    <main class="wrap"><div class="todo-add">${vdCh ? `<button type="button" class="filled" data-act="vd-new">+ Nuovo canale</button>`
+      : `<input id="vd-q" class="search" type="search" placeholder="Cerca (es. gatto, fisica)…" aria-label="Cerca nei video" value="${esc(vdQ)}" autocomplete="off">
+      <button type="button" class="tonal" data-act="vd-channels">📺 Canali</button>`}</div><div id="vdin" data-v="${v}"></div></main>`;
     vdLoad();
   }
   $("#sync").innerHTML = syncHtml();
-  $("#vdin").innerHTML = (vdNote ? `<p class="sub">${esc(vdNote)}</p>` : "") + (vdQ.trim() ? vdResults() : vdChannels(t));
+  $("#vdin").innerHTML = (vdNote ? `<p class="sub">${esc(vdNote)}</p>` : "") + (vdCh ? vdChannels(t) : vdQ.trim() ? vdResults() : vdLatest(t));
+}
+const vdByDate = (l) => [...l].sort((a, b) => String(b.v.d).localeCompare(String(a.v.d)));
+// La copertina è quella di YouTube, ricavata dal codice del video (già controllato in vdIndex); se non arriva resta 🎬
+function vdItem(e, words = "") {
+  return `<button type="button" class="vd-item" data-act="vd-open" data-id="${esc(e.id)}"><span class="vd-thumb" aria-hidden="true">🎬<img class="qz-img" src="https://i.ytimg.com/vi/${esc(e.id)}/mqdefault.jpg" alt="" loading="lazy"></span>
+    <span class="vd-tx"><b>${esc(e.v.t)}</b>${e.v.o ? `<small>${esc(e.v.o)}</small>` : ""}
+      <small>${[esc(vdData.canali?.[e.v.c]?.nome || ""), vdDate(e.v.d)].filter(Boolean).join(" · ")}</small>${words ? `<span class="vd-words">${words}</span>` : ""}</span></button>`;
+}
+// Elenco o tasselli (scelta del dispositivo): vale per ultimi video e ricerca
+function vdList(n, html) {
+  const tiles = pref.vdView === "grid";
+  const view = (k, name) => `<button type="button" class="${tiles === (k === "grid") ? "on" : ""}" aria-pressed="${tiles === (k === "grid")}" data-act="vd-view" data-v="${k}">${name}</button>`;
+  return `<div class="vd-bar"><span class="sub grow">${n}</span><div class="seg" role="group" aria-label="Vista">${view("list", "Elenco")}${view("grid", "Tasselli")}</div></div>
+    <div class="vd-list ${tiles ? "tiles" : ""}">${html}</div>`;
+}
+const vdMore = (n) => (n > vdMax ? `<button type="button" class="tonal vd-more" data-act="vd-more">Mostra altri (${n - vdMax})</button>` : "");
+function vdLatest(t) {
+  if (!vdIdx.length) return `<p class="sub">${vdBusy ? "Carico l'elenco dei video…" : !cfg ? "Per vedere i video letti collega GitHub in ⚙ Impostazioni."
+    : !t.items.length ? "Aggiungi il primo canale da «📺 Canali»." : "I video si leggono da soli sul PC, due volte al giorno: qui compaiono dopo la prima lettura."}</p>`;
+  return vdList(`${nOf(vdIdx.length, "video letto", "video letti")}, dal più recente.`, vdByDate(vdIdx).slice(0, vdMax).map((e) => vdItem(e)).join("")) + vdMore(vdIdx.length);
 }
 function vdResults() {
   const l = vdSearch(vdIdx, vdQ);
   if (!l.length) return `<p class="sub">${vdIdx.length ? "Nessun video ne parla." : vdBusy ? "Carico l'elenco dei video…" : "Ancora nessun video letto."}</p>`;
-  let h = `<p class="sub">${nOf(l.length, "video", "video")}</p>`, last = -1;
+  let h = "", last = -1;
   for (const e of l.slice(0, vdMax)) {
-    if (e.lv !== last) { last = e.lv; h += `<h2 class="vd-h">${VD_LIV[e.lv][0]} ${VD_LIV[e.lv][1]} <small>${l.filter((x) => x.lv === e.lv).length}</small></h2>`; }
-    const words = e.hits.flatMap(([lv, w]) => w.map((p) => `<span class="chip">${VD_LIV[lv][0]} ${esc(p)}</span>`)).join("");
-    h += `<button type="button" class="vd-item" data-act="vd-open" data-id="${esc(e.id)}"><b>${esc(e.v.t)}</b>${e.v.o ? `<small>${esc(e.v.o)}</small>` : ""}
-      <small>${[esc(vdData.canali?.[e.v.c]?.nome || ""), vdDate(e.v.d)].filter(Boolean).join(" · ")}</small>${words ? `<span class="vd-words">${words}</span>` : ""}</button>`;
+    if (e.lv !== last) { last = e.lv; h += `<h2 class="vd-h">${VD_LIV[e.lv][0]} ${VD_LIV[e.lv][1]} <small>${l.filter((x) => x.lv === e.lv).length}</small>
+      <button type="button" class="info-b vd-why-b" data-act="vd-why" aria-expanded="false" aria-label="Spiegazione di ${VD_LIV[e.lv][1]}">i</button></h2><p class="sub vd-why" hidden>${VD_LIV[e.lv][2]}</p>`; }
+    h += vdItem(e, e.hits.flatMap(([lv, w]) => w.map((p) => `<span class="chip">${VD_LIV[lv][0]} ${esc(p)}</span>`)).join(""));
   }
-  return h + (l.length > vdMax ? `<button type="button" class="tonal vd-more" data-act="vd-more">Mostra altri (${l.length - vdMax})</button>` : "");
+  return vdList(nOf(l.length, "video", "video"), h) + vdMore(l.length);
 }
+const vdChName = (c) => vdData?.canali?.[c.id]?.nome || c.text;
 function vdChannels(t) {
   if (!t.items.length) return `<p class="sub">Ancora nessun canale: aggiungi il primo con «+ Nuovo canale» incollando il suo link.</p>`;
-  const rows = [...t.items].sort((a, b) => a.text.localeCompare(b.text, "it")).map((c) => {
-    const i = vdData?.canali?.[c.id], name = i?.nome || c.text;
-    const stato = !i ? "in attesa della prima lettura" : [`letti ${i.letti} su ${i.tot}`, i.no ? `${i.no} non leggibili` : "", vdDate(i.quando) ? "ultima lettura " + vdDate(i.quando) : ""].filter(Boolean).join(" · ");
-    return `<div class="vd-ch"><div class="vd-ch-t"><b>${esc(name)}</b><small>${esc(stato)}</small>${i?.err ? `<small class="vd-err">${esc(i.err)}</small>` : ""}</div>
-      <button type="button" class="icon-btn" data-act="vd-chan" data-id="${esc(c.id)}" title="Apri il canale" aria-label="Apri il canale ${esc(name)}">↗</button>
-      <button type="button" class="icon-btn" data-act="vd-del" data-id="${esc(c.id)}" title="Togli il canale" aria-label="Togli il canale ${esc(name)}">✕</button></div>`;
-  }).join("");
-  const hint = vdIdx.length ? `${nOf(vdIdx.length, "video letto", "video letti")}. Scrivi una parola qui sopra per cercare.`
-    : !cfg ? "Per vedere i video letti collega GitHub in ⚙ Impostazioni." : "I video si leggono da soli sul PC, una volta al giorno: qui compaiono dopo la prima lettura.";
-  return `<p class="sub">${hint}</p>${rows}`;
+  return `<div class="vd-tiles">${[...t.items].sort((a, b) => vdChName(a).localeCompare(vdChName(b), "it")).map((c) => {
+    const i = vdData?.canali?.[c.id], img = httpsUrl(i?.img);
+    return `<button type="button" class="vd-tile" data-act="vd-info" data-id="${esc(c.id)}"><span class="vd-pic" aria-hidden="true">📺${img ? `<img class="qz-img" src="${esc(img)}" alt="" loading="lazy">` : ""}</span>
+      <b>${i?.err ? "⚠ " : ""}${esc(vdChName(c))}</b></button>`;
+  }).join("")}</div>`;
 }
 app.addEventListener("input", (e) => { if (e.target.id === "vd-q") { vdQ = e.target.value; vdMax = 100; renderVideo(); } });
 Object.assign(act, {
   "vd-open"(b) { openWeb("https://www.youtube.com/watch?v=" + b.dataset.id); },
+  "vd-channels"() { vdCh = true; navPush("canali"); renderVideo(); scrollTo(0, 0); },
+  "vd-back"() { if (navTop === "canali") return history.back(); vdCh = false; renderVideo(); },
+  "vd-info"(b) {
+    const c = tr().items.find((x) => x.id === b.dataset.id), i = vdData?.canali?.[c.id];
+    const stato = !i ? "In attesa della prima lettura." : [`letti ${i.letti} su ${i.tot}`, i.no ? `${i.no} non leggibili` : "", vdDate(i.quando) ? "ultima lettura " + vdDate(i.quando) : ""].filter(Boolean).join(" · ");
+    dlg.innerHTML = `<form class="sheet" method="dialog"><h2>${esc(vdChName(c))}</h2><p class="sub">${esc(stato)}</p>${i?.err ? `<p class="sub vd-err">⚠ ${esc(i.err)}</p>` : ""}
+      <div class="actions"><button type="button" class="text danger" data-act="vd-del" data-id="${esc(c.id)}">Togli canale</button><span class="grow"></span>
+      <button type="button" class="text" data-act="close">Chiudi</button><button type="button" class="filled" data-act="vd-chan" data-id="${esc(c.id)}">↗ Apri su YouTube</button></div></form>`;
+    dlg.showModal();
+  },
   "vd-chan"(b) { const c = tr().items.find((x) => x.id === b.dataset.id); if (vdChan(c.url)) openWeb(c.url); },
+  "vd-view"(b) { pref.vdView = b.dataset.v; savePref(); renderVideo(); },
+  "vd-why"(b) { const p = b.parentElement.nextElementSibling; p.hidden = !p.hidden; b.setAttribute("aria-expanded", !p.hidden); },
   "vd-more"() { vdMax += 100; renderVideo(); },
   "vd-new"() {
     dlg.innerHTML = `<form class="sheet" method="dialog"><h2>Nuovo canale</h2>
@@ -2510,7 +2543,7 @@ Object.assign(act, {
   async "vd-del"(b) {
     const t = tr(), c = t.items.find((x) => x.id === b.dataset.id);
     if (!(await ask(`Togliere il canale "${vdData?.canali?.[c.id]?.nome || c.text}"? Alla prossima lettura spariscono anche i suoi video.`, { ok: "Togli" }))) return;
-    todoDel(t, [c.id]); persist(); renderVideo();
+    todoDel(t, [c.id]); persist(); dlg.close(); renderVideo();
   },
 });
 
@@ -4535,6 +4568,7 @@ window.FT_SELFTEST = () => {
   { const k = (...l) => VD_LIV.slice(0, 8).map((_, i) => l[i] || []), // video: ricerca, livelli, indirizzi, unione
       idx = vdIndex({ video: { aaaaaaaaaaa: { c: "1", t: "Gatti", d: "2026-01-01", k: k(["Gatto"], [], [], [], [], [], [], ["cane"]) }, bbbbbbbbbbb: { c: "1", t: "Città", d: "2026-02-01", k: k(["cane"]) }, "no": { k: k(["cane"]) } } });
     const ids = (q) => vdSearch(idx, q).map((e) => e.id[0] + e.lv).join();
+    console.assert(vdByDate(idx).map((e) => e.id[0]).join() === "b,a", "video: ultimi usciti");
     console.assert(ids("gatt") === "a0" && ids("cane") === "b0,a7" && ids("CANE, gatto") === "a7" && ids("citta") === "b8" && !ids("atto") && !ids("(") && !ids(" , "), "video: ricerca");
     console.assert(vdChan("@Nome") === "https://www.youtube.com/@Nome" && vdChan("youtube.com/@Nome/videos") === "https://www.youtube.com/@Nome" && vdChan("https://m.youtube.com/channel/UCx") === "https://www.youtube.com/channel/UCx"
       && !vdChan("https://www.youtube.com/watch?v=x") && !vdChan("https://evil.com/@x") && !vdChan("ciao"), "video: indirizzi dei canali");
